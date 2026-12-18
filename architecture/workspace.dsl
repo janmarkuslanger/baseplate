@@ -18,12 +18,14 @@ workspace "baseplate" "A customer website built on baseplate." {
 
         smtp = softwareSystem "SMTP server" "Delivers form notifications. Without one, mails are only logged." "External"
         crawlers = softwareSystem "Search engines & LLM crawlers" "Index the static site." "External"
+        agent = softwareSystem "AI agent" "Reads content and saves drafts for a developer or editor, e.g. Claude Code." "External"
 
         developer -> site.app "Builds and operates" "go build, CLI (serve, build, user add)"
         editor -> site.app "Edits content, uploads media, triggers builds" "HTTPS, /admin"
         visitor -> site.dist "Reads pages" "HTTPS"
         visitor -> site.app "Submits forms" "HTTPS, POST /api/forms/{id}"
         crawlers -> site.dist "Reads pages, sitemap.xml, robots.txt, llms.txt" "HTTPS"
+        agent -> site.app "Reads content, saves drafts" "MCP over stdio (mcp command)"
 
         site.app -> site.db "Reads and writes" "SQL"
         site.app -> site.media "Stores and serves uploads" "File I/O"

@@ -35,6 +35,7 @@ import (
 	"github.com/janmarkuslanger/baseplate/internal/auth"
 	"github.com/janmarkuslanger/baseplate/internal/devreload"
 	"github.com/janmarkuslanger/baseplate/internal/fileserver"
+	"github.com/janmarkuslanger/baseplate/internal/mcp"
 	"github.com/janmarkuslanger/baseplate/internal/media"
 	"github.com/janmarkuslanger/baseplate/mail"
 	"github.com/janmarkuslanger/baseplate/plugin"
@@ -200,6 +201,8 @@ commands:
   build            build the static site into the dist directory
   migrate          apply database migrations
   user add EMAIL   create an admin user (password is read from stdin)
+  mcp              serve the content to an AI agent over MCP on stdin and
+                   stdout; it reads entries and saves drafts, never publishes
 `
 
 // Run executes one CLI command.
@@ -236,6 +239,9 @@ func (a *App) Run(ctx context.Context, args []string, stdin io.Reader, stdout io
 		return nil
 	case "user":
 		return a.userCmd(ctx, args[1:], stdin, stdout)
+	case "mcp":
+		// stdout carries the protocol: everything else goes to the logger.
+		return mcp.New(a.Registry, a.Builder, a.cfg.AdminLocale, a.cfg.Logger).Serve(ctx, stdin, stdout)
 	}
 	fmt.Fprint(stdout, usage)
 	return fmt.Errorf("unknown command %q", args[0])
