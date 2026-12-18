@@ -177,6 +177,8 @@ func TestMCPReportsInvalidInput(t *testing.T) {
 		mcpCall{"entries_get", map[string]any{"type": "page", "id": 999}},
 		mcpCall{"entries_get", map[string]any{"type": "page", "entry": id}},
 		mcpCall{"entries_list", map[string]any{"type": "page", "status": "live"}},
+		mcpCall{"entries_save", map[string]any{"type": "page", "id": -1, "replace": true, "data": map[string]any{"title": "New", "slug": "new"}}},
+		mcpCall{"entries_get", map[string]any{"type": "page", "ID": id}},
 	)
 	want := []string{
 		"slug: ",                 // the field path …
@@ -186,6 +188,8 @@ func TestMCPReportsInvalidInput(t *testing.T) {
 		"no page with id 999",
 		`unknown field "entry"`,
 		`invalid status "live"`,
+		"id must be a positive number",
+		`unknown field "ID"`,
 	}
 	for i, w := range want {
 		if !res[i].isError || !strings.Contains(res[i].text, w) {

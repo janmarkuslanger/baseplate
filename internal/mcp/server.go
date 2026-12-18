@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"slices"
 )
 
@@ -53,10 +54,8 @@ type Server struct {
 }
 
 type request struct {
-	JSONRPC string          `json:"jsonrpc"`
-	ID      json.RawMessage `json:"id"`
-	Method  string          `json:"method"`
-	Params  json.RawMessage `json:"params"`
+	Method string
+	Params json.RawMessage
 }
 
 type response struct {
@@ -82,7 +81,7 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 	for {
 		line, err := r.ReadBytes('\n')
 		if msg := bytes.TrimSpace(line); len(msg) > 0 {
-			if res := s.handle(ctx, msg); res != nil {
+			if res := s.handleLine(ctx, msg); res != nil {
 				if werr := enc.Encode(res); werr != nil {
 					return werr
 				}
@@ -97,37 +96,86 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 	}
 }
 
-// handle answers one message; nil means no response (notifications and
-// responses from the client).
+// handleLine answers one line: a message or a batch of them (MCP
+// 2025-03-26 requires batches). nil means no response.
+func (s *Server) handleLine(ctx context.Context, line []byte) any {
+	if !json.Valid(line) {
+		return errorResponse(null, codeParse, "parse error: invalid JSON")
+	}
+	if line[0] != '[' {
+		if res := s.handle(ctx, line); res != nil {
+			return res
+		}
+		return nil
+	}
+	var batch []json.RawMessage
+	if err := json.Unmarshal(line, &batch); err != nil || len(batch) == 0 {
+		return errorResponse(null, codeInvalidRequest, "invalid request: empty batch")
+	}
+	var out []*response
+	for _, msg := range batch {
+		if res := s.handle(ctx, msg); res != nil {
+			out = append(out, res)
+		}
+	}
+	if len(out) == 0 {
+		return nil // only notifications and responses
+	}
+	return out
+}
+
+// handle answers one message (valid JSON); nil means no response
+// (notifications and responses from the client).
 func (s *Server) handle(ctx context.Context, msg []byte) *response {
-	if msg[0] == '[' {
-		return errorResponse(null, codeInvalidRequest, "batches are not supported")
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(msg, &m); err != nil {
+		return errorResponse(null, codeInvalidRequest, "invalid request: not an object")
 	}
-	var req request
-	if err := json.Unmarshal(msg, &req); err != nil {
-		return errorResponse(null, codeParse, "parse error: "+err.Error())
+	id, hasID := m["id"]
+	if hasID && !validID(id) {
+		return errorResponse(null, codeInvalidRequest, "invalid request: id must be a string or a number")
 	}
-	isNotification := req.ID == nil
-	if req.Method == "" {
-		if isNotification {
-			return errorResponse(null, codeInvalidRequest, "invalid request: no method")
+	if !hasID {
+		id = null
+	}
+	rawMethod, hasMethod := m["method"]
+	if !hasMethod {
+		_, isResult := m["result"]
+		_, isError := m["error"]
+		if hasID && (isResult || isError) {
+			return nil // a response to a request of ours; we send none
 		}
-		return nil // a response to a request of ours; we send none
+		return errorResponse(id, codeInvalidRequest, "invalid request: no method")
 	}
-	if req.JSONRPC != "2.0" {
-		if isNotification {
-			return nil
-		}
-		return errorResponse(req.ID, codeInvalidRequest, `invalid request: jsonrpc must be "2.0"`)
+	var method, version string
+	if json.Unmarshal(rawMethod, &method) != nil || method == "" {
+		return errorResponse(id, codeInvalidRequest, "invalid request: method must be a non-empty string")
 	}
-	if isNotification {
+	if !hasID {
 		return nil // notifications/initialized, notifications/cancelled, …
 	}
-	result, rerr := s.dispatch(ctx, req)
-	if rerr != nil {
-		return &response{JSONRPC: "2.0", ID: req.ID, Error: rerr}
+	if json.Unmarshal(m["jsonrpc"], &version) != nil || version != "2.0" {
+		return errorResponse(id, codeInvalidRequest, `invalid request: jsonrpc must be "2.0"`)
 	}
-	return &response{JSONRPC: "2.0", ID: req.ID, Result: result}
+	result, rerr := s.dispatch(ctx, request{Method: method, Params: m["params"]})
+	if rerr != nil {
+		return &response{JSONRPC: "2.0", ID: id, Error: rerr}
+	}
+	return &response{JSONRPC: "2.0", ID: id, Result: result}
+}
+
+// validID reports whether a request id is a string or a number, as MCP
+// requires.
+func validID(id json.RawMessage) bool {
+	var v any
+	if json.Unmarshal(id, &v) != nil {
+		return false
+	}
+	switch v.(type) {
+	case string, float64:
+		return true
+	}
+	return false
 }
 
 func errorResponse(id json.RawMessage, code int, msg string) *response {
@@ -209,7 +257,10 @@ func (s *Server) call(ctx context.Context, t Tool, args json.RawMessage) map[str
 	if len(args) == 0 || bytes.Equal(args, null) {
 		args = json.RawMessage("{}")
 	}
-	v, err := t.Call(ctx, args)
+	v, err := checkArgs(t.InputSchema, args)
+	if err == nil {
+		v, err = t.Call(ctx, args)
+	}
 	if err != nil {
 		if s.Logger != nil {
 			s.Logger.Info("mcp tool failed", "tool", t.Name, "err", err)
@@ -227,6 +278,26 @@ func (s *Server) call(ctx context.Context, t Tool, args json.RawMessage) map[str
 		return textResult("encode result: "+err.Error(), true)
 	}
 	return textResult(string(bytes.TrimSpace(b.Bytes())), false)
+}
+
+// checkArgs rejects arguments that are not an object and, if the schema
+// allows no other properties, names it does not list. Unlike decoding into
+// a struct, it matches names exactly ("ID" is not "id").
+func checkArgs(schema map[string]any, args json.RawMessage) (any, error) {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(args, &m); err != nil || m == nil {
+		return nil, errors.New("invalid arguments: must be an object")
+	}
+	if schema["additionalProperties"] != false {
+		return nil, nil
+	}
+	props, _ := schema["properties"].(map[string]any)
+	for _, name := range slices.Sorted(maps.Keys(m)) {
+		if _, ok := props[name]; !ok {
+			return nil, fmt.Errorf("invalid arguments: unknown field %q", name)
+		}
+	}
+	return nil, nil
 }
 
 func textResult(text string, isError bool) map[string]any {

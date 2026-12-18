@@ -430,9 +430,14 @@ func (c *tools) get(ctx context.Context, args json.RawMessage) (any, error) {
 	return c.entryInfo(ctx, t, e), nil
 }
 
+var errNegativeID = errors.New("id must be a positive number; omit it to create an entry or for singleton types")
+
 // load reads one version of an entry; id 0 is the one entry of a
 // singleton type.
 func (c *tools) load(ctx context.Context, t *content.Type, id int64, v storage.Version) (*storage.Entry, error) {
+	if id < 0 {
+		return nil, errNegativeID
+	}
 	if id == 0 {
 		if !t.Singleton {
 			return nil, fmt.Errorf("id is required: %s is not a singleton type", t.Name)
@@ -516,6 +521,9 @@ func (c *tools) save(ctx context.Context, args json.RawMessage) (any, error) {
 	}
 	if a.Data == nil {
 		return nil, errors.New("data is required: an object of field values")
+	}
+	if a.ID < 0 {
+		return nil, errNegativeID // entries.Service would create an entry
 	}
 	data := a.Data
 	if !a.Replace {
