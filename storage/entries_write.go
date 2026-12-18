@@ -45,7 +45,7 @@ func (s *SQLStore) DeleteEntry(ctx context.Context, typ string, id int64) error 
 // insertRow stores a new version row with its components and relations.
 // ID 0 starts a new document, identified by the row's own ID.
 func (s *SQLStore) insertRow(ctx context.Context, q Querier, t *table, e *Entry, rev int64) error {
-	e.UpdatedAt = s.now()
+	e.UpdatedAt, e.Revision = s.now(), rev
 	cols := []string{"document_id", "locale", "version", "revision", "slug", "created_at", "updated_at"}
 	args := []any{e.ID, e.Locale, e.Version, rev, e.Slug, e.CreatedAt.Unix(), e.UpdatedAt.Unix()}
 	for _, c := range t.Columns {
@@ -71,7 +71,7 @@ func (s *SQLStore) insertRow(ctx context.Context, q Querier, t *table, e *Entry,
 
 // updateRow rewrites a version row with its components and relations.
 func (s *SQLStore) updateRow(ctx context.Context, q Querier, t *table, rowID int64, e *Entry, rev int64) error {
-	e.UpdatedAt = s.now()
+	e.UpdatedAt, e.Revision = s.now(), rev
 	sets := []string{"revision = ?", "slug = ?", "updated_at = ?"}
 	args := []any{rev, e.Slug, e.UpdatedAt.Unix()}
 	for _, c := range t.Columns {

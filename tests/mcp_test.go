@@ -13,17 +13,19 @@ import (
 	"github.com/janmarkuslanger/baseplate"
 	"github.com/janmarkuslanger/baseplate/entries"
 	"github.com/janmarkuslanger/baseplate/fields"
+	"github.com/janmarkuslanger/baseplate/plugin"
 	"github.com/janmarkuslanger/baseplate/storage"
 )
 
 // mcpApp returns an app with published settings and a published page
 // "About" with one richtext block, and the page's id.
-func mcpApp(t *testing.T) (*baseplate.App, int64) {
+func mcpApp(t *testing.T, plugins ...plugin.Plugin) (*baseplate.App, int64) {
 	t.Helper()
 	dir := t.TempDir()
 	app := baseplate.New(baseplate.Config{DataDir: filepath.Join(dir, "data"), DistDir: filepath.Join(dir, "dist"), Theme: testTheme,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	app.Use(fields.CoreBlocks{})
+	app.Use(plugins...)
 	ctx := context.Background()
 	if err := app.Setup(ctx); err != nil {
 		t.Fatal(err)
@@ -259,5 +261,64 @@ func TestMCPPreviewRendersTheDraft(t *testing.T) {
 	}
 	if !res[2].isError || !strings.Contains(res[2].text, "only routable types") {
 		t.Errorf("preview of settings: %q", res[2].text)
+	}
+}
+
+// interloper saves the page's draft once, like an editor in the admin, from
+// a BeforeSave hook: between the MCP server reading the draft and writing it.
+type interloper struct{ armed bool }
+
+func (*interloper) Name() string { return "interloper" }
+
+func (p *interloper) Register(r *plugin.Registry) error {
+	entries.BeforeSave.On(r, func(ctx context.Context, e *entries.Event) error {
+		if !p.armed || e.Type.Name != "page" {
+			return nil
+		}
+		p.armed = false
+		d, err := r.Store.GetEntry(ctx, "page", e.Entry.ID, "", storage.Draft)
+		if err != nil {
+			return err
+		}
+		d.Data["body"] = []any{map[string]any{"_type": "richtext", "html": "<p>Editor</p>"}}
+		return r.Store.SaveDraft(ctx, d)
+	})
+	return nil
+}
+
+func TestMCPSaveKeepsConcurrentEdits(t *testing.T) {
+	p := &interloper{}
+	app, id := mcpApp(t, p)
+	p.armed = true
+	res := runMCP(t, app,
+		mcpCall{"entries_save", map[string]any{"type": "page", "id": id, "data": map[string]any{"title": "Agent title"}}},
+	)
+	data := res[0].json(t)["data"].(map[string]any)
+	body, _ := data["body"].([]any)
+	if data["title"] != "Agent title" || len(body) != 1 || body[0].(map[string]any)["html"] != "<p>Editor</p>" {
+		t.Errorf("the editor's body saved in between is lost: %v", data)
+	}
+}
+
+func TestMCPSaveWithRevision(t *testing.T) {
+	app, id := mcpApp(t)
+	res := runMCP(t, app, mcpCall{"entries_get", map[string]any{"type": "page", "id": id}})
+	rev := res[0].json(t)["revision"].(float64)
+	res = runMCP(t, app,
+		mcpCall{"entries_save", map[string]any{"type": "page", "id": id, "revision": rev, "data": map[string]any{"title": "First"}}},
+		mcpCall{"entries_save", map[string]any{"type": "page", "id": id, "revision": rev, "data": map[string]any{"title": "Stale"}}},
+		mcpCall{"entries_save", map[string]any{"type": "page", "id": id, "revision": rev, "replace": true, "data": map[string]any{"title": "Stale", "slug": "about"}}},
+		mcpCall{"entries_get", map[string]any{"type": "page", "id": id}},
+	)
+	if first := res[0].json(t); first["revision"] != rev+1 {
+		t.Errorf("save on the current revision: %v", first)
+	}
+	for _, r := range res[1:3] {
+		if !r.isError || !strings.Contains(r.text, "no longer at revision") {
+			t.Errorf("save on an old revision = %q (error %v)", r.text, r.isError)
+		}
+	}
+	if got := res[3].json(t); got["title"] != "First" || got["revision"] != rev+1 {
+		t.Errorf("draft after the refused saves: %v", got)
 	}
 }

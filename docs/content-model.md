@@ -30,6 +30,7 @@ content.Field{Name: "categories", Label: "Categories", Kind: fields.Relation,
 - The preview (routable types) shows the saved draft rendered with the theme, among the published versions of all other entries (`build.Builder.Preview`); nothing is written to `dist/`. Links and assets on the preview point at the built site
 - Singletons such as the settings work the same: saved settings apply once published
 - Plugins write through `Services.Entries` (`Save` with `Publish`, `Unpublish`, `Delete`); `entries.PublishedChanged` fires on publish, unpublish and the delete of a published entry
+- Every save of a draft counts up its `Revision`. A `Save` with `CheckRevision` and the revision it read is refused with `entries.ErrConflict` if the draft was saved since; without it the last save wins, as in the admin
 - Relations point at the entry (its ID is shared by all versions and locales); the build resolves them to published targets only
 - Databases of baseplate v0.3 and older are refused on start: their entry tables have no versions
 

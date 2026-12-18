@@ -109,8 +109,8 @@ func (s *SQLStore) selectEntries(ctx context.Context, t *table, tail string, arg
 	var rowIDs, revs []int64
 	for rows.Next() {
 		var e Entry
-		var rowID, rev, created, updated int64
-		dest := []any{&rowID, &e.ID, &e.Slug, &e.Locale, &e.Version, &rev, &created, &updated}
+		var rowID, created, updated int64
+		dest := []any{&rowID, &e.ID, &e.Slug, &e.Locale, &e.Version, &e.Revision, &created, &updated}
 		vals := scalarDests(t)
 		if err := rows.Scan(append(dest, vals...)...); err != nil {
 			rows.Close()
@@ -126,7 +126,7 @@ func (s *SQLStore) selectEntries(ctx context.Context, t *table, tail string, arg
 		}
 		list = append(list, e)
 		rowIDs = append(rowIDs, rowID)
-		revs = append(revs, rev)
+		revs = append(revs, e.Revision)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {

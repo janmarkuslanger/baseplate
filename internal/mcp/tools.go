@@ -23,7 +23,9 @@ import (
 
 const instructions = `baseplate is a CMS that builds a static website. Its content is a set of entries of content types; schema_describe lists the types, their fields and the blocks.
 
-Every entry has a draft and, once an editor publishes it, a published version. The website is built from the published versions only. These tools read entries and save drafts; they never publish or delete. After saving, tell the user what changed and that it goes live once they publish it in the admin (the entry's adminPath).
+Every entry has a draft and, once an editor publishes it, a published version. The website is built from the published versions only; only a development server started with "serve --dev" renders the drafts. These tools read entries and save drafts; they never publish or delete. After saving, tell the user what changed and that it goes live once they publish it in the admin (the entry's adminPath).
+
+Editors may change the same drafts while you work. entries_get returns the draft's revision: pass it to entries_save as revision when your change depends on what you read, so the save is refused instead of overwriting a newer edit. Then read the entry again and redo the change.
 
 Typical flow: schema_describe, then entries_list and entries_get to find and read entries, entries_save to change a draft, entries_preview to check the page.
 
@@ -101,12 +103,15 @@ func New(reg *plugin.Registry, b *build.Builder, lang string, logger *slog.Logge
 				Description: "Saves the draft of an entry with the same validation and hooks as the admin; it never publishes. Without id it creates an entry " +
 					"(singleton types: saves their one entry). By default only the fields in data change and the others keep their draft values; " +
 					"null clears a field. Groups, lists and blocks are replaced as a whole, so send their full value. With replace, data becomes the " +
-					"whole draft. Invalid values are reported by field path (e.g. body.2.text) and nothing is saved.",
+					"whole draft. With revision, the save is refused if someone saved the draft since that revision. Invalid values are reported " +
+					"by field path (e.g. body.2.text) and nothing is saved.",
 				InputSchema: object([]string{"type", "data"}, map[string]any{
 					"type":    prop("string", "Content type name."),
 					"id":      prop("integer", "Entry id; omit to create an entry, and for singleton types."),
 					"data":    prop("object", "Field values by field name (see schema_describe and the server instructions)."),
 					"replace": prop("boolean", "Replace the whole draft with data instead of changing only the given fields."),
+					"revision": prop("integer", "Revision of the draft your change is based on (from entries_get or an earlier save); "+
+						"the save is refused if the draft was saved since."),
 				}),
 				Call: c.save,
 			},
@@ -354,11 +359,13 @@ type summary struct {
 type entryInfo struct {
 	Type string `json:"type"`
 	summary
-	Version   storage.Version `json:"version"`
-	CreatedAt time.Time       `json:"createdAt"`
-	AdminPath string          `json:"adminPath"`
-	Data      map[string]any  `json:"data"`
-	Note      string          `json:"note,omitempty"`
+	Version storage.Version `json:"version"`
+	// Revision counts the draft's saves; see entries_save.
+	Revision  int64          `json:"revision"`
+	CreatedAt time.Time      `json:"createdAt"`
+	AdminPath string         `json:"adminPath"`
+	Data      map[string]any `json:"data"`
+	Note      string         `json:"note,omitempty"`
 }
 
 func (c *tools) list(ctx context.Context, args json.RawMessage) (any, error) {
@@ -491,7 +498,7 @@ func (c *tools) summary(t *content.Type, e *storage.Entry, parent func(int64) *s
 
 func (c *tools) entryInfo(ctx context.Context, t *content.Type, e *storage.Entry) entryInfo {
 	info := entryInfo{
-		Type: t.Name, summary: c.summary(t, e, c.publishedParent(ctx, t.Name)), Version: e.Version,
+		Type: t.Name, summary: c.summary(t, e, c.publishedParent(ctx, t.Name)), Version: e.Version, Revision: e.Revision,
 		CreatedAt: e.CreatedAt.UTC(), AdminPath: fmt.Sprintf("/admin/c/%s/%d", t.Name, e.ID), Data: e.Data,
 	}
 	if t.Singleton {
@@ -507,10 +514,11 @@ func (c *tools) entryInfo(ctx context.Context, t *content.Type, e *storage.Entry
 
 func (c *tools) save(ctx context.Context, args json.RawMessage) (any, error) {
 	var a struct {
-		Type    string         `json:"type"`
-		ID      int64          `json:"id"`
-		Data    map[string]any `json:"data"`
-		Replace bool           `json:"replace"`
+		Type     string         `json:"type"`
+		ID       int64          `json:"id"`
+		Data     map[string]any `json:"data"`
+		Replace  bool           `json:"replace"`
+		Revision *int64         `json:"revision"`
 	}
 	if err := decode(args, &a); err != nil {
 		return nil, err
@@ -525,14 +533,38 @@ func (c *tools) save(ctx context.Context, args json.RawMessage) (any, error) {
 	if a.ID < 0 {
 		return nil, errNegativeID // entries.Service would create an entry
 	}
-	data := a.Data
-	if !a.Replace {
-		if data, err = c.draftData(ctx, t, a.ID); err != nil {
-			return nil, err
-		}
-		maps.Copy(data, a.Data)
+	in := entries.Save{Type: t.Name, ID: a.ID, Data: a.Data}
+	if a.Revision != nil {
+		in.Revision, in.CheckRevision = *a.Revision, true
 	}
-	res, err := c.reg.Entries.Save(ctx, entries.Save{Type: t.Name, ID: a.ID, Data: data})
+	var res *entries.Result
+	for attempt := 1; ; attempt++ {
+		if !a.Replace {
+			// Merge into the latest draft and bind the save to the revision
+			// read, so a save in between is not overwritten: the service
+			// refuses, and the merge is repeated on the newer draft.
+			data, rev, err := c.draftData(ctx, t, a.ID)
+			if err != nil {
+				return nil, err
+			}
+			maps.Copy(data, a.Data)
+			in.Data = data
+			if a.Revision == nil {
+				in.Revision, in.CheckRevision = rev, true
+			}
+		}
+		res, err = c.reg.Entries.Save(ctx, in)
+		if !errors.Is(err, entries.ErrConflict) || a.Replace || a.Revision != nil || attempt == mergeAttempts {
+			break
+		}
+	}
+	if errors.Is(err, entries.ErrConflict) {
+		if a.Revision != nil {
+			return nil, fmt.Errorf("not saved: the draft is no longer at revision %d, it was saved in the meantime; "+
+				"read it again with entries_get and apply your change to the current version", *a.Revision)
+		}
+		return nil, errors.New("not saved: the draft kept changing while saving; try again")
+	}
 	if errors.Is(err, entries.ErrNotFound) {
 		return nil, fmt.Errorf("no %s with id %d", t.Name, a.ID)
 	}
@@ -543,38 +575,44 @@ func (c *tools) save(ctx context.Context, args json.RawMessage) (any, error) {
 		return nil, c.tr(err)
 	}
 	info := c.entryInfo(ctx, t, res.Entry)
-	info.Note = "Saved as draft. The site is unchanged until an editor publishes the entry in the admin."
+	info.Note = "Saved as draft. The built site is unchanged until an editor publishes the entry in the admin; " +
+		"only a development server (serve --dev) shows drafts right away."
 	return info, nil
 }
 
-// draftData returns the field values of the draft that a save with id
-// changes, in the shape the admin sends them: decoded JSON. A new entry
-// starts empty.
-func (c *tools) draftData(ctx context.Context, t *content.Type, id int64) (map[string]any, error) {
+// mergeAttempts bounds how often a partial save is merged again after a
+// concurrent save of the same draft.
+const mergeAttempts = 3
+
+// draftData returns the field values and the revision of the draft that a
+// save with id changes, the values in the shape the admin sends them:
+// decoded JSON. A new entry, and a singleton not saved yet, start empty at
+// revision 0.
+func (c *tools) draftData(ctx context.Context, t *content.Type, id int64) (map[string]any, int64, error) {
 	data := map[string]any{}
 	if id == 0 && !t.Singleton {
-		return data, nil
+		return data, 0, nil
 	}
 	if id == 0 {
 		if _, err := c.reg.Store.SingletonID(ctx, t.Name); errors.Is(err, storage.ErrNotFound) {
-			return data, nil
+			return data, 0, nil
 		}
 	}
 	e, err := c.load(ctx, t, id, storage.Draft)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	b, err := json.Marshal(e.Data)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if err := json.Unmarshal(b, &data); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if data == nil {
 		data = map[string]any{}
 	}
-	return data, nil
+	return data, e.Revision, nil
 }
 
 // invalid lists validation errors by field path, with the catalog key so
