@@ -27,7 +27,7 @@ Every entry has a draft and, once an editor publishes it, a published version. T
 
 Editors may change the same drafts while you work. entries_get returns the draft's revision: pass it to entries_save as revision when your change depends on what you read, so the save is refused instead of overwriting a newer edit. Then read the entry again and redo the change.
 
-Typical flow: schema_describe, then entries_list and entries_get to find and read entries, entries_save to change a draft, entries_preview to check the page.
+Typical flow: schema_describe, then entries_list and entries_get to find and read entries, entries_save to change a draft, entries_preview to check the page. Without entries_save, the connection may only read.
 
 Field values in data, by kind:
 - text, textarea, email, url, timezone: string
@@ -533,7 +533,7 @@ func (c *tools) save(ctx context.Context, args json.RawMessage) (any, error) {
 	if a.ID < 0 {
 		return nil, errNegativeID // entries.Service would create an entry
 	}
-	in := entries.Save{Type: t.Name, ID: a.ID, Data: a.Data}
+	in := entries.Save{Type: t.Name, ID: a.ID, Data: a.Data, UserID: callerOf(ctx).UserID}
 	if a.Revision != nil {
 		in.Revision, in.CheckRevision = *a.Revision, true
 	}

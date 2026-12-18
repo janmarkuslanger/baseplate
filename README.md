@@ -107,7 +107,7 @@ go run . build                      # static site in ./dist
 | `build` | write the static site to `dist/` |
 | `migrate` | apply migrations (also runs on every start) |
 | `user add EMAIL` | create an admin user; the password is read from stdin |
-| `mcp` | serve the content to an AI agent over MCP (stdio): read entries, save drafts; publishing stays with editors (see [docs/mcp.md](docs/mcp.md)) |
+| `mcp` | serve the content to an AI agent over MCP (stdio): read entries, save drafts; publishing stays with editors. `serve` offers the same at `/mcp` for agents with an API key from the admin, such as a Claude connector (see [docs/mcp.md](docs/mcp.md)) |
 
 **Theme development:** `serve --dev` reads the theme from disk (`./theme`, or `BASEPLATE_THEME_DIR`) and renders every page at its real URL from the saved drafts, the start page included. The browser reloads when a theme file changes.
 
@@ -244,7 +244,7 @@ More: [architecture/ARCHITECTURE.md](architecture/ARCHITECTURE.md) (principles, 
 | [docs/content-model.md](docs/content-model.md) | URLs, relations, drafts and publishing, schema changes |
 | [docs/plugins.md](docs/plugins.md) | registry, blocks, hooks, translations, compatibility |
 | [docs/builtin-plugins.md](docs/builtin-plugins.md) | navigation, forms, access |
-| [docs/mcp.md](docs/mcp.md) | AI agents: connecting one over MCP, its tools and limits |
+| [docs/mcp.md](docs/mcp.md) | AI agents: connecting one over MCP (HTTPS with an API key, or stdio), its tools and limits |
 | [docs/internals.md](docs/internals.md) | system overview, runtime, data model |
 | [pkg.go.dev](https://pkg.go.dev/github.com/janmarkuslanger/baseplate) | API reference |
 

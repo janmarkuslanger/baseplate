@@ -1,0 +1,66 @@
+{{define "content"}}
+{{$p := .Page}}
+<header class="page-head">
+  <div><h1>{{t "nav.keys"}}</h1><p class="muted">{{t "keys.intro"}}</p></div>
+</header>
+<section class="card card--panel stack">
+  {{with $p.Created}}
+  <div class="alert alert--ok stack" x-data>
+    <p><strong>{{t "keys.created"}}</strong> {{t "keys.created.once"}}</p>
+    <div class="input-group">
+      <input class="input mono" type="text" value="{{.}}" readonly aria-label="{{t "keys.col.key"}}" x-on:focus="$el.select()">
+      <button type="button" class="btn btn--ghost btn--sm" x-on:click="navigator.clipboard.writeText({{json .}}); $el.textContent = {{json (t "media.copied")}}">{{t "keys.copy"}}</button>
+    </div>
+  </div>
+  {{end}}
+  <div><h2>{{t "keys.connect"}}</h2><p class="muted">{{t "keys.connect.help"}}</p></div>
+  <div class="input-group">
+    <input class="input mono" type="text" value="{{$p.Endpoint}}" readonly aria-label="{{t "keys.endpoint"}}" x-data x-on:focus="$el.select()">
+    <button type="button" class="btn btn--ghost btn--sm" x-data x-on:click="navigator.clipboard.writeText({{json $p.Endpoint}}); $el.textContent = {{json (t "media.copied")}}">{{t "keys.copy"}}</button>
+  </div>
+</section>
+<section class="card card--panel stack">
+  <h2>{{t "keys.new"}}</h2>
+  {{with $p.Error}}<div class="alert alert--error">{{.}}</div>{{end}}
+  <form method="post" action="/admin/keys">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label class="field"><span class="field__label">{{t "keys.name"}} <span class="req">*</span></span>
+      <input class="input" type="text" name="name" value="{{$p.Name}}" maxlength="100" placeholder="{{t "keys.name.placeholder"}}" required>
+    </label>
+    <label class="field"><span class="field__label">{{t "keys.scope"}}</span>
+      <select class="input input--short" name="scope">
+        <option value="write" {{if eq $p.Scope "write"}}selected{{end}}>{{t "keys.scope.write"}}</option>
+        <option value="read" {{if eq $p.Scope "read"}}selected{{end}}>{{t "keys.scope.read"}}</option>
+      </select>
+      <p class="field__help">{{t "keys.scope.help"}}</p>
+    </label>
+    <div><button class="btn btn--primary">{{t "keys.create"}}</button></div>
+  </form>
+</section>
+<div class="card card--table">
+  {{if $p.Keys}}
+  <table class="table">
+    <thead><tr><th>{{t "keys.col.name"}}</th><th>{{t "keys.col.key"}}</th><th>{{t "keys.col.scope"}}</th><th>{{t "keys.col.owner"}}</th><th>{{t "keys.col.lastUsed"}}</th><th></th></tr></thead>
+    <tbody>
+    {{range $p.Keys}}
+      <tr>
+        <td class="table__title">{{.Name}}</td>
+        <td class="muted mono">{{.Hint}}…</td>
+        <td>{{if eq .Scope "write"}}{{t "keys.scope.write"}}{{else}}{{t "keys.scope.read"}}{{end}}</td>
+        <td class="muted">{{.Owner}}</td>
+        <td class="muted">{{if .LastUsedAt.IsZero}}{{t "keys.neverUsed"}}{{else}}<span title="{{date .LastUsedAt}}">{{ago .LastUsedAt}}</span>{{end}}</td>
+        <td>
+          <form method="post" action="/admin/keys/{{.ID}}/revoke" x-data x-on:submit="if (!confirm({{json (t "keys.revoke.confirm")}})) $event.preventDefault()">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <button class="btn btn--ghost btn--sm">{{t "keys.revoke"}}</button>
+          </form>
+        </td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <div class="empty"><p><strong>{{t "keys.empty"}}</strong></p><p class="muted">{{t "keys.empty.hint"}}</p></div>
+  {{end}}
+</div>
+{{end}}

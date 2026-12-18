@@ -148,6 +148,7 @@ type Store interface {
 	Entries
 	Users
 	Sessions
+	APIKeys
 }
 
 // Tables manages tables and the connection.

@@ -10,7 +10,7 @@
 | `BASEPLATE_THEME_DIR` | – | read the theme from this directory instead of `Config.Theme`; template changes apply on the next preview or build, no restart |
 | `BASEPLATE_DEV` | off | same as `serve --dev`: every page renders on request at its real URL from the saved drafts (no build, no publish), with the theme read from disk, and reloads in the browser when a theme file changes. The theme comes from `BASEPLATE_THEME_DIR`, else from `./theme` if it exists. URLs without a page fall back to the last build |
 | `BASEPLATE_SMTP_HOST` / `_PORT` / `_USER` / `_PASSWORD` / `_FROM` | – | outgoing mail; without a host, mails are only logged. Port 465 uses implicit TLS, other ports STARTTLS when the server offers it |
-| `BASEPLATE_SECURE_COOKIES` | off | set to `1` behind HTTPS |
+| `BASEPLATE_SECURE_COOKIES` | off | set to `1` behind HTTPS (the admin then also shows the MCP address with `https://`) |
 | `BASEPLATE_BUILD_ON_PUBLISH` | off | rebuild the site in the background after published content changes (in the admin or through `Services.Entries`) |
 | `BASEPLATE_ADMIN_LOCALE` | `de` | admin language (catalogs in [`i18n/locales`](../i18n/locales)) |
 | `BASEPLATE_TRUSTED_PROXY_HEADER` | off | e.g. `X-Forwarded-For`; client IP for rate limits, taken from the last address in the header. Only set it behind exactly one proxy that sets or appends the header |
@@ -23,7 +23,7 @@ The media library takes images (jpg, png, gif, webp, avif), PDFs and videos (mp4
 
 | Command | Description |
 |---|---|
-| `serve` | start the admin and API server |
+| `serve` | start the admin and API server, with MCP for AI agents at `/mcp` ([mcp.md](mcp.md)) |
 | `build` | build the static site into the dist directory |
 | `migrate` | apply database migrations (also runs on every start) |
 | `user add EMAIL` | create an admin user; the password is read from stdin |

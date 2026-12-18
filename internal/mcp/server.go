@@ -1,7 +1,8 @@
 // Package mcp serves the content of a site to AI agents over the Model
 // Context Protocol (https://modelcontextprotocol.io). It implements the
-// stdio transport (one JSON-RPC 2.0 message per line on stdin and stdout)
-// and the tools part of the protocol; the `mcp` command of the app runs it.
+// tools part of the protocol and two transports: stdio (one JSON-RPC 2.0
+// message per line on stdin and stdout), which the `mcp` command of the app
+// runs, and Streamable HTTP with API keys, which `serve` offers at /mcp.
 package mcp
 
 import (
@@ -204,7 +205,7 @@ func (s *Server) dispatch(ctx context.Context, req request) (any, *rpcError) {
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		return map[string]any{"tools": s.toolList()}, nil
+		return map[string]any{"tools": s.toolList(ctx)}, nil
 	case "tools/call":
 		var p struct {
 			Name      string          `json:"name"`
@@ -216,6 +217,10 @@ func (s *Server) dispatch(ctx context.Context, req request) (any, *rpcError) {
 		i := slices.IndexFunc(s.Tools, func(t Tool) bool { return t.Name == p.Name })
 		if i < 0 {
 			return nil, &rpcError{Code: codeInvalidParams, Message: fmt.Sprintf("unknown tool %q", p.Name)}
+		}
+		if !s.Tools[i].ReadOnly && callerOf(ctx).ReadOnly {
+			return textResult(fmt.Sprintf("not allowed: this connection may only read, %s changes content; "+
+				"it needs an API key with write access from the admin", p.Name), true), nil
 		}
 		return s.call(ctx, s.Tools[i], p.Arguments), nil
 	}
@@ -232,10 +237,15 @@ func unmarshalParams(raw json.RawMessage, v any) *rpcError {
 	return nil
 }
 
-func (s *Server) toolList() []map[string]any {
-	out := make([]map[string]any, len(s.Tools))
-	for i, t := range s.Tools {
-		out[i] = map[string]any{
+// toolList lists the tools the caller may use.
+func (s *Server) toolList(ctx context.Context) []map[string]any {
+	readOnly := callerOf(ctx).ReadOnly
+	out := []map[string]any{}
+	for _, t := range s.Tools {
+		if readOnly && !t.ReadOnly {
+			continue
+		}
+		out = append(out, map[string]any{
 			"name":        t.Name,
 			"title":       t.Title,
 			"description": t.Description,
@@ -247,7 +257,7 @@ func (s *Server) toolList() []map[string]any {
 				"readOnlyHint":  t.ReadOnly,
 				"openWorldHint": false,
 			},
-		}
+		})
 	}
 	return out
 }
@@ -262,9 +272,7 @@ func (s *Server) call(ctx context.Context, t Tool, args json.RawMessage) map[str
 		v, err = t.Call(ctx, args)
 	}
 	if err != nil {
-		if s.Logger != nil {
-			s.Logger.Info("mcp tool failed", "tool", t.Name, "err", err)
-		}
+		s.log().Info("mcp tool failed", "tool", t.Name, "err", err)
 		return textResult(err.Error(), true)
 	}
 	if str, ok := v.(string); ok {
@@ -298,6 +306,13 @@ func checkArgs(schema map[string]any, args json.RawMessage) (any, error) {
 		}
 	}
 	return nil, nil
+}
+
+func (s *Server) log() *slog.Logger {
+	if s.Logger != nil {
+		return s.Logger
+	}
+	return slog.Default()
 }
 
 func textResult(text string, isError bool) map[string]any {
