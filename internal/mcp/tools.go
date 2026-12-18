@@ -25,7 +25,7 @@ const instructions = `baseplate is a CMS that builds a static website. Its conte
 
 Every entry has a draft and, once an editor publishes it, a published version. The website is built from the published versions only; only a development server started with "serve --dev" renders the drafts. These tools read entries and save drafts; they never publish or delete. After saving, tell the user what changed and that it goes live once they publish it in the admin (the entry's adminPath).
 
-Editors may change the same drafts while you work. entries_get returns the draft's revision: pass it to entries_save as revision when your change depends on what you read, so the save is refused instead of overwriting a newer edit. Then read the entry again and redo the change.
+Editors may change the same drafts while you work. entries_get returns the draft's id and revision: pass both to entries_save when your change depends on what you read, so the save is refused instead of overwriting a newer edit. Then read the entry again and redo the change.
 
 Typical flow: schema_describe, then entries_list and entries_get to find and read entries, entries_save to change a draft, entries_preview to check the page. Without entries_save, the connection may only read.
 
@@ -110,8 +110,8 @@ func New(reg *plugin.Registry, b *build.Builder, lang string, logger *slog.Logge
 					"id":      prop("integer", "Entry id; omit to create an entry, and for singleton types."),
 					"data":    prop("object", "Field values by field name (see schema_describe and the server instructions)."),
 					"replace": prop("boolean", "Replace the whole draft with data instead of changing only the given fields."),
-					"revision": prop("integer", "Revision of the draft your change is based on (from entries_get or an earlier save); "+
-						"the save is refused if the draft was saved since."),
+					"revision": prop("integer", "Revision of the draft your change is based on (from entries_get or an earlier save), "+
+						"given with the entry's id, also for singletons; the save is refused if the draft was saved since."),
 				}),
 				Call: c.save,
 			},
@@ -533,6 +533,11 @@ func (c *tools) save(ctx context.Context, args json.RawMessage) (any, error) {
 	if a.ID < 0 {
 		return nil, errNegativeID // entries.Service would create an entry
 	}
+	if t.Singleton && a.ID == 0 && a.Revision != nil && *a.Revision != 0 {
+		// A revision counts the saves of one document; without its id it
+		// could match a singleton created anew since.
+		return nil, errors.New("revision needs the id of the entry it was read from (from entries_get)")
+	}
 	in := entries.Save{Type: t.Name, ID: a.ID, Data: a.Data, UserID: callerOf(ctx).UserID}
 	if a.Revision != nil {
 		in.Revision, in.CheckRevision = *a.Revision, true
@@ -543,12 +548,14 @@ func (c *tools) save(ctx context.Context, args json.RawMessage) (any, error) {
 			// Merge into the latest draft and bind the save to the revision
 			// read, so a save in between is not overwritten: the service
 			// refuses, and the merge is repeated on the newer draft.
-			data, rev, err := c.draftData(ctx, t, a.ID)
+			data, id, rev, err := c.draftData(ctx, t, a.ID)
 			if err != nil {
 				return nil, err
 			}
 			maps.Copy(data, a.Data)
-			in.Data = data
+			// Save to the document read (a singleton resolved by type), so
+			// the merge cannot land on another one.
+			in.ID, in.Data = id, data
 			if a.Revision == nil {
 				in.Revision, in.CheckRevision = rev, true
 			}
@@ -584,35 +591,35 @@ func (c *tools) save(ctx context.Context, args json.RawMessage) (any, error) {
 // concurrent save of the same draft.
 const mergeAttempts = 3
 
-// draftData returns the field values and the revision of the draft that a
-// save with id changes, the values in the shape the admin sends them:
-// decoded JSON. A new entry, and a singleton not saved yet, start empty at
-// revision 0.
-func (c *tools) draftData(ctx context.Context, t *content.Type, id int64) (map[string]any, int64, error) {
+// draftData returns the field values, the document id and the revision of
+// the draft that a save with id changes, the values in the shape the admin
+// sends them: decoded JSON. A singleton is resolved by its type. A new
+// entry, and a singleton not saved yet, start empty at id and revision 0.
+func (c *tools) draftData(ctx context.Context, t *content.Type, id int64) (map[string]any, int64, int64, error) {
 	data := map[string]any{}
 	if id == 0 && !t.Singleton {
-		return data, 0, nil
+		return data, 0, 0, nil
 	}
 	if id == 0 {
 		if _, err := c.reg.Store.SingletonID(ctx, t.Name); errors.Is(err, storage.ErrNotFound) {
-			return data, 0, nil
+			return data, 0, 0, nil
 		}
 	}
 	e, err := c.load(ctx, t, id, storage.Draft)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	b, err := json.Marshal(e.Data)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	if err := json.Unmarshal(b, &data); err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	if data == nil {
 		data = map[string]any{}
 	}
-	return data, e.Revision, nil
+	return data, e.ID, e.Revision, nil
 }
 
 // invalid lists validation errors by field path, with the catalog key so

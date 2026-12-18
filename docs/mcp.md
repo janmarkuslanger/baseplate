@@ -44,9 +44,10 @@ computer, so `/mcp` must be reachable from the internet over HTTPS (port
 
 The endpoint speaks the Streamable HTTP transport: the client POSTs a
 JSON-RPC message and receives the answer as JSON. There are no sessions and
-no event stream (`GET` answers 405). Requests without a valid key get 401,
-before anything else is checked. A request from a browser page of another
-origin gets 403 (MCP's protection against DNS rebinding).
+no event stream (`GET` answers 405). The first check is the `Origin` header,
+MCP's protection against DNS rebinding: a request from a browser page of
+another origin gets 403. Agents send none. Next comes the key: a request
+without a valid one gets 401, before anything else is checked.
 
 ## Connect over stdio
 
@@ -88,7 +89,7 @@ in their configuration:
 | `schema_describe` | content types, their fields (kind, JSON value type, required, options, relation target, nested fields) and blocks |
 | `entries_list` | entries of a type: id, title, slug, URL, published, unpublished changes; filter by status, search, slug; paged |
 | `entries_get` | one entry with its field values and revision, draft (default) or published; singletons without id |
-| `entries_save` | save a draft, new or existing; only the fields given change unless `replace` is set; `null` clears a field; with `revision`, refused if the draft was saved since |
+| `entries_save` | save a draft, new or existing; only the fields given change unless `replace` is set; `null` clears a field; with `revision` (and the entry's `id`, also for singletons), refused if the draft was saved since |
 | `entries_preview` | HTML of the saved draft rendered with the theme, as `build.Builder.Preview` |
 
 Validation errors name the field path and the catalog key, e.g.
