@@ -56,6 +56,22 @@ CREATE INDEX relations_owner ON relations(owner_table, owner_id);
 CREATE INDEX relations_target ON relations(target_type, target_id)`,
 		},
 	},
+	{
+		Name: "0003_api_keys",
+		SQL: map[Dialect]string{
+			SQLite: `
+CREATE TABLE api_keys (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	user_id INTEGER NOT NULL,
+	name TEXT NOT NULL DEFAULT '',
+	scope TEXT NOT NULL,
+	hash TEXT NOT NULL UNIQUE,
+	hint TEXT NOT NULL DEFAULT '',
+	created_at INTEGER NOT NULL,
+	last_used_at INTEGER NOT NULL DEFAULT 0
+)`,
+		},
+	},
 }
 
 // SQLStore implements Store on top of database/sql. Adapters only open

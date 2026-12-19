@@ -1,5 +1,5 @@
-// Package auth handles admin users: password hashing, sessions, CSRF and
-// login rate limiting.
+// Package auth handles admin users: password hashing, sessions, CSRF,
+// login rate limiting and API keys.
 package auth
 
 import (
@@ -98,6 +98,7 @@ type Manager struct {
 	Store interface {
 		storage.Users
 		storage.Sessions
+		storage.APIKeys
 	}
 	// SecureCookies forces the Secure flag (set when served behind HTTPS).
 	SecureCookies bool

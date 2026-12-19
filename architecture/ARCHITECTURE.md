@@ -18,7 +18,7 @@ customer project ── main.go ── baseplate + plugins ──▶ one binary 
 
 | View | Shows |
 |---|---|
-| `Context` (level 1) | developer, editor, visitor, SMTP server, crawlers around the customer website |
+| `Context` (level 1) | developer, editor, visitor, AI agent, SMTP server, crawlers around the customer website |
 | `Containers` (level 2) | baseplate binary, SQLite database, media store, static site (`dist/`) |
 
 Levels 3 and 4 are left out: the components are the packages below.
@@ -50,11 +50,12 @@ Public API = every package outside `internal/`. Each package's contract is its p
 | `markdown` | escaping for Markdown output (`.md` variants, `llms.txt`, `Block.Markdown`) | `EscapeText`, `EscapeURL` |
 | `plugins/forms` | forms plugin (reference plugin) | `New` |
 | `internal/admin` | admin UI | – |
-| `internal/auth` | users, sessions, CSRF | – |
+| `internal/auth` | users, sessions, CSRF, API keys | – |
 | `internal/media` | media library (plugins: `Services.Media`) | – |
 | `internal/markup` | HTML sanitizer, HTML → Markdown | – |
 | `internal/fileserver` | static files without directory listings (dist preview, media, admin assets) | – |
 | `internal/ratelimit` | in-memory sliding-window limits (login, forms) | – |
+| `internal/mcp` | MCP server for AI agents: content tools over stdio (`mcp` command) and Streamable HTTP at `/mcp` (API keys) | – |
 
 ## Databases
 

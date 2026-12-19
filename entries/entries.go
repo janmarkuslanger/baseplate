@@ -57,13 +57,20 @@ type Service struct {
 // Locale if it is new; another ID of a singleton is ErrNotFound); the ID
 // of an entry without a draft in Locale adds that locale to it. Locale ""
 // is the site language. Publish also publishes the saved draft.
+//
+// With CheckRevision the save is refused with ErrConflict unless the draft
+// still has Revision: the storage.Entry.Revision the data is based on, 0 if
+// there was no draft (a new entry, locale or singleton). Without it the
+// last save wins.
 type Save struct {
-	Type    string
-	ID      int64
-	Locale  string
-	Data    map[string]any
-	Publish bool
-	UserID  int64
+	Type          string
+	ID            int64
+	Locale        string
+	Data          map[string]any
+	Publish       bool
+	UserID        int64
+	Revision      int64
+	CheckRevision bool
 }
 
 // Result of a save. Entry is the saved draft. Changed reports whether
@@ -76,6 +83,10 @@ type Result struct {
 
 // ErrNotFound is returned for an unknown type or entry.
 var ErrNotFound = errors.New("entries: not found")
+
+// ErrConflict is returned by a Save with CheckRevision when the draft was
+// saved (or created) since the revision the data is based on.
+var ErrConflict = errors.New("entries: the draft was saved in the meantime")
 
 // Save validates and stores the draft of an entry and, with Publish,
 // publishes it. Validation, slug conflicts, hook refusals and invalid
@@ -122,6 +133,11 @@ func (s *Service) Save(ctx context.Context, in Save) (*Result, error) {
 			case err == nil:
 				e.ID = id
 			case !errors.Is(err, storage.ErrNotFound):
+				return err
+			}
+		}
+		if in.CheckRevision {
+			if err := checkRevision(ctx, st, e, in.Revision); err != nil {
 				return err
 			}
 		}
@@ -260,6 +276,25 @@ func (s *Service) load(ctx context.Context, t *content.Type, id int64, locale st
 		}
 	}
 	return &storage.Entry{Type: t.Name, Locale: locale, Version: storage.Draft}, nil
+}
+
+// checkRevision refuses a save based on revision when the draft of e has
+// another one now; a draft that does not exist has revision 0.
+func checkRevision(ctx context.Context, st storage.Entries, e *storage.Entry, revision int64) error {
+	var current int64
+	if e.ID != 0 {
+		d, err := st.GetEntry(ctx, e.Type, e.ID, e.Locale, storage.Draft)
+		switch {
+		case err == nil:
+			current = d.Revision
+		case !errors.Is(err, storage.ErrNotFound):
+			return err
+		}
+	}
+	if current != revision {
+		return ErrConflict
+	}
+	return nil
 }
 
 // checkSlug refuses a slug a sibling (same type, locale and parent) uses
