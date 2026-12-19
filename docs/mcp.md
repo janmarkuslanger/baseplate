@@ -89,7 +89,7 @@ in their configuration:
 | `schema_describe` | content types, their fields (kind, JSON value type, required, options, relation target, nested fields) and blocks |
 | `entries_list` | entries of a type: id, title, slug, URL, published, unpublished changes; filter by status, search, slug; paged |
 | `entries_get` | one entry with its field values and revision, draft (default) or published; singletons without id |
-| `entries_save` | save a draft, new or existing; only the fields given change unless `replace` is set; `null` clears a field; with `revision` (and the entry's `id`, also for singletons), refused if the draft was saved since |
+| `entries_save` | save a draft, new or existing; only the fields given change unless `replace` is set; `null` clears a field; with `revision`, refused if the draft was saved since; give the entry's `id` with it, also for singletons, except `revision` 0, which asks that no draft exists yet |
 | `entries_preview` | HTML of the saved draft rendered with the theme, as `build.Builder.Preview` |
 
 Validation errors name the field path and the catalog key, e.g.

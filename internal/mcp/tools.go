@@ -129,8 +129,8 @@ func New(reg *plugin.Registry, b *build.Builder, lang string, logger *slog.Logge
 					"id":      prop("integer", "Entry id; omit to create an entry, and for singleton types."),
 					"data":    prop("object", "Field values by field name (see schema_describe and the server instructions)."),
 					"replace": prop("boolean", "Replace the whole draft with data instead of changing only the given fields."),
-					"revision": prop("integer", "Revision of the draft your change is based on (from entries_get or an earlier save), "+
-						"given with the entry's id, also for singletons; the save is refused if the draft was saved since."),
+					"revision": prop("integer", "Revision of the draft your change is based on (from entries_get or an earlier save); the save is refused if the draft was saved since. "+
+						"Give it with the entry's id, also for singletons; 0 asks that no draft exists yet and needs no id."),
 				}),
 				Call: c.save,
 			},
