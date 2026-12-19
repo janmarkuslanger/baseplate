@@ -1,8 +1,10 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -108,5 +110,46 @@ func TestSingletonRevisionNeedsTheID(t *testing.T) {
 	// Revision 0 means "not saved yet": refused, they exist.
 	if _, err := callTool(t, s, "entries_save", `{"type":"settings","revision":0,"data":{"siteName":"y"}}`); err == nil || !strings.Contains(err.Error(), "no longer at revision 0") {
 		t.Errorf("revision 0 on existing settings: %v", err)
+	}
+}
+
+// failingSettingsStore fails to read the published settings.
+type failingSettingsStore struct{ storage.Store }
+
+func (failingSettingsStore) GetEntryBySlug(context.Context, string, string, string, storage.Version) (*storage.Entry, error) {
+	return nil, errors.New("disk on fire")
+}
+
+func TestInstructionsNameThePublishedSite(t *testing.T) {
+	ctx := context.Background()
+	s, st := toolsFor(t)
+	// Only a draft of the settings exists: no site to name yet.
+	got, err := s.Instructions(ctx)
+	if err != nil || got != instructions {
+		t.Errorf("without published settings: %q, %v", got, err)
+	}
+	reg := plugin.NewRegistry(plugin.Services{Store: st})
+	if err := reg.Use(fields.Core{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reg.Entries.Save(ctx, entries.Save{Type: fields.SettingsType, Data: map[string]any{"siteName": "Acme", "baseURL": "https://acme.example/"}, Publish: true}); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.Instructions(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `This server manages the website "Acme" at https://acme.example. `
+	if !strings.HasPrefix(got, want) || !strings.HasSuffix(got, instructions) {
+		t.Errorf("instructions = %q, want prefix %q", got, want)
+	}
+
+	s.Instructions = (&tools{reg: plugin.NewRegistry(plugin.Services{Store: failingSettingsStore{st}})}).instructions
+	var out bytes.Buffer
+	if err := s.Serve(ctx, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`), &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `"code":-32603`) || !strings.Contains(out.String(), "disk on fire") {
+		t.Errorf("initialize with failing store: %s", out.String())
 	}
 }

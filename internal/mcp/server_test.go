@@ -11,7 +11,7 @@ import (
 
 func testServer() *Server {
 	return &Server{
-		Name: "test", Version: "v1", Instructions: "read the docs",
+		Name: "test", Version: "v1", Instructions: func(context.Context) (string, error) { return "read the docs", nil },
 		Tools: []Tool{
 			{Name: "echo", ReadOnly: true, InputSchema: object(nil, map[string]any{"a": prop("string", "")}), Call: func(_ context.Context, args json.RawMessage) (any, error) {
 				var v map[string]any

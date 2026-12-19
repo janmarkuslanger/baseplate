@@ -18,6 +18,7 @@ import (
 	"github.com/janmarkuslanger/baseplate/entries"
 	"github.com/janmarkuslanger/baseplate/i18n"
 	"github.com/janmarkuslanger/baseplate/plugin"
+	"github.com/janmarkuslanger/baseplate/settings"
 	"github.com/janmarkuslanger/baseplate/storage"
 )
 
@@ -43,6 +44,24 @@ Field values in data, by kind:
 - other kinds (from plugins): the field's "value" type
 Items of groups, lists and blocks carry a "_key"; keep it on the items you keep and leave it out on new ones.`
 
+// instructions are the server instructions, led by the website this
+// server manages as its published settings name it, so an agent connected
+// to several sites picks the one the user means.
+func (c *tools) instructions(ctx context.Context) (string, error) {
+	cfg, err := settings.Load(ctx, c.reg.Store)
+	if err != nil {
+		return "", fmt.Errorf("load settings: %w", err)
+	}
+	if cfg.BaseURL == "" {
+		return instructions, nil
+	}
+	site := "the website at " + cfg.BaseURL
+	if cfg.SiteName != "" {
+		site = fmt.Sprintf("the website %q at %s", cfg.SiteName, cfg.BaseURL)
+	}
+	return "This server manages " + site + ". Use it when the user refers to this website, its name or its domain; other servers may manage other websites.\n\n" + instructions, nil
+}
+
 const modulePath = "github.com/janmarkuslanger/baseplate"
 
 // New returns a server with the content tools of reg. lang is the language
@@ -55,7 +74,7 @@ func New(reg *plugin.Registry, b *build.Builder, lang string, logger *slog.Logge
 	return &Server{
 		Name:         "baseplate",
 		Version:      version(),
-		Instructions: instructions,
+		Instructions: c.instructions,
 		Logger:       logger,
 		Tools: []Tool{
 			{

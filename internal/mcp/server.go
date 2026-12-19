@@ -28,6 +28,7 @@ const (
 	codeInvalidRequest = -32600
 	codeMethodNotFound = -32601
 	codeInvalidParams  = -32602
+	codeInternal       = -32603
 )
 
 // Tool is one tool the server offers.
@@ -48,8 +49,9 @@ type Tool struct {
 // Server answers MCP requests with a fixed set of tools.
 type Server struct {
 	Name, Version string
-	// Instructions tell the agent how to use the tools.
-	Instructions string
+	// Instructions tell the agent how to use the tools. They are read on
+	// every initialize, so they can name the site as it is configured now.
+	Instructions func(ctx context.Context) (string, error)
 	Tools        []Tool
 	Logger       *slog.Logger
 }
@@ -192,6 +194,11 @@ func (s *Server) dispatch(ctx context.Context, req request) (any, *rpcError) {
 		if err := unmarshalParams(req.Params, &p); err != nil {
 			return nil, err
 		}
+		instr, err := s.Instructions(ctx)
+		if err != nil {
+			s.log().Error("mcp: instructions", "err", err)
+			return nil, &rpcError{Code: codeInternal, Message: "internal error: " + err.Error()}
+		}
 		version := protocolVersions[0]
 		if slices.Contains(protocolVersions, p.ProtocolVersion) {
 			version = p.ProtocolVersion
@@ -200,7 +207,7 @@ func (s *Server) dispatch(ctx context.Context, req request) (any, *rpcError) {
 			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]any{"name": s.Name, "version": s.Version},
-			"instructions":    s.Instructions,
+			"instructions":    instr,
 		}, nil
 	case "ping":
 		return map[string]any{}, nil
