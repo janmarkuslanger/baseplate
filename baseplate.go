@@ -35,6 +35,7 @@ import (
 	"github.com/janmarkuslanger/baseplate/internal/auth"
 	"github.com/janmarkuslanger/baseplate/internal/devreload"
 	"github.com/janmarkuslanger/baseplate/internal/fileserver"
+	"github.com/janmarkuslanger/baseplate/internal/mcp"
 	"github.com/janmarkuslanger/baseplate/internal/media"
 	"github.com/janmarkuslanger/baseplate/mail"
 	"github.com/janmarkuslanger/baseplate/plugin"
@@ -173,6 +174,7 @@ type App struct {
 	Builder  *build.Builder
 	auth     *auth.Manager
 	admin    *admin.Admin
+	mcp      *mcp.Server
 }
 
 // New returns an App for cfg; add plugins with Use, then call Main.
@@ -200,6 +202,9 @@ commands:
   build            build the static site into the dist directory
   migrate          apply database migrations
   user add EMAIL   create an admin user (password is read from stdin)
+  mcp              serve the content to an AI agent over MCP on stdin and
+                   stdout; it reads entries and saves drafts, never publishes
+                   (serve offers the same at /mcp for agents with an API key)
 `
 
 // Run executes one CLI command.
@@ -236,6 +241,9 @@ func (a *App) Run(ctx context.Context, args []string, stdin io.Reader, stdout io
 		return nil
 	case "user":
 		return a.userCmd(ctx, args[1:], stdin, stdout)
+	case "mcp":
+		// stdout carries the protocol: everything else goes to the logger.
+		return a.mcp.Serve(ctx, stdin, stdout)
 	}
 	fmt.Fprint(stdout, usage)
 	return fmt.Errorf("unknown command %q", args[0])
@@ -314,6 +322,7 @@ func (a *App) Setup(ctx context.Context) (err error) {
 	a.Builder = &build.Builder{Reg: reg, Theme: theme, DistDir: c.DistDir, MediaDir: mediaStore.Dir}
 	a.auth = &auth.Manager{Store: st, SecureCookies: c.SecureCookies, Logger: c.Logger}
 	a.admin = &admin.Admin{Reg: reg, Auth: a.auth, Media: mediaStore, Builder: a.Builder, Logger: c.Logger, Lang: c.AdminLocale, BuildOnPublish: c.BuildOnPublish}
+	a.mcp = mcp.New(reg, a.Builder, c.AdminLocale, c.Logger)
 	a.themeDir = themeDir
 	a.admin.DevReload = c.Dev && themeDir != ""
 	if err := a.admin.Init(); err != nil {
@@ -331,11 +340,13 @@ func (a *App) Close() error {
 	return a.Registry.Store.Close()
 }
 
-// Handler returns the HTTP handler of the server: admin, media, plugin
-// routes, and a preview of the last build at /.
+// Handler returns the HTTP handler of the server: admin, media, MCP for
+// agents with an API key, plugin routes, and a preview of the last build
+// at /.
 func (a *App) Handler() http.Handler {
 	mux := http.NewServeMux()
 	a.admin.Mount(mux)
+	mux.Handle(mcp.Path, a.mcp.HTTPHandler(a.mcpCaller))
 	for _, rt := range a.Registry.Routes() {
 		mux.Handle(rt.Pattern, rt.Handler)
 	}
@@ -348,6 +359,16 @@ func (a *App) Handler() http.Handler {
 	}
 	mux.Handle("/", a.Registry.Guarded(site))
 	return securityHeaders(mux)
+}
+
+// mcpCaller authenticates an MCP request by its API key. A key acts for
+// its user and may save drafts only with ScopeWrite.
+func (a *App) mcpCaller(r *http.Request) (mcp.Caller, bool, error) {
+	k, u, err := a.auth.APIKey(r)
+	if err != nil || k == nil {
+		return mcp.Caller{}, false, err
+	}
+	return mcp.Caller{UserID: u.ID, ReadOnly: k.Scope != auth.ScopeWrite}, true, nil
 }
 
 // devSite serves the site of `serve --dev`: pages render on request from the

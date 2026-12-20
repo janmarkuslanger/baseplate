@@ -120,7 +120,7 @@ func (a *Admin) Init() error {
 	}
 	a.base = base
 	a.pages = map[string]*template.Template{}
-	for _, name := range []string{"login", "dashboard", "list", "edit", "media"} {
+	for _, name := range []string{"login", "dashboard", "list", "edit", "media", "keys"} {
 		t, err := template.Must(base.Clone()).ParseFS(templateFS, "templates/"+name+".html")
 		if err != nil {
 			return fmt.Errorf("admin template %s: %w", name, err)
@@ -178,6 +178,9 @@ func (a *Admin) Mount(mux *http.ServeMux) {
 	authed.HandleFunc("GET /admin/media.json", a.mediaJSON)
 	authed.HandleFunc("POST /admin/media", a.upload)
 	authed.HandleFunc("POST /admin/build", a.build)
+	authed.HandleFunc("GET /admin/keys", a.keysPage)
+	authed.HandleFunc("POST /admin/keys", a.createKey)
+	authed.HandleFunc("POST /admin/keys/{id}/revoke", a.revokeKey)
 	for _, p := range a.adminPages {
 		authed.HandleFunc("/admin/p/"+p.Path, func(w http.ResponseWriter, r *http.Request) {
 			p.Handler(w, r, ui{a: a, active: "p/" + p.Path})
@@ -231,6 +234,7 @@ func (a *Admin) nav() []navItem {
 			items = append(items, navItem{Label: t.Label, URL: "/admin/c/" + t.Name, Key: "c/" + t.Name})
 		}
 	}
+	items = append(items, navItem{Label: "nav.keys", URL: "/admin/keys", Key: "keys"})
 	return items
 }
 

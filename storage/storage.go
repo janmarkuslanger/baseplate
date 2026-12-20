@@ -74,7 +74,11 @@ type Entry struct {
 	PublishedAt time.Time
 	// Changed is set on drafts saved since they were last published (or
 	// never published).
-	Changed   bool
+	Changed bool
+	// Revision counts the saves of a draft, from 1; a published version
+	// keeps the revision of the draft it was published from. Pass a
+	// draft's revision as entries.Save.Revision to detect concurrent saves.
+	Revision  int64
 	Data      map[string]any
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -144,6 +148,7 @@ type Store interface {
 	Entries
 	Users
 	Sessions
+	APIKeys
 }
 
 // Tables manages tables and the connection.
