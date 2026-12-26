@@ -191,47 +191,6 @@ func splitStatements(script string) []string {
 	return out
 }
 
-// --- users ---
-
-func (s *SQLStore) CreateUser(ctx context.Context, u *User) error {
-	u.CreatedAt = s.now()
-	res, err := s.conn().ExecContext(ctx, `INSERT INTO users (email, name, password_hash, created_at) VALUES (?, ?, ?, ?)`,
-		strings.ToLower(u.Email), u.Name, u.PasswordHash, u.CreatedAt.Unix())
-	if err != nil {
-		return err
-	}
-	u.ID, err = res.LastInsertId()
-	return err
-}
-
-func (s *SQLStore) GetUser(ctx context.Context, id int64) (*User, error) {
-	return scanUser(s.reader().QueryRowContext(ctx, `SELECT id, email, name, password_hash, created_at FROM users WHERE id = ?`, id))
-}
-
-func (s *SQLStore) GetUserByEmail(ctx context.Context, email string) (*User, error) {
-	return scanUser(s.reader().QueryRowContext(ctx, `SELECT id, email, name, password_hash, created_at FROM users WHERE email = ?`, strings.ToLower(email)))
-}
-
-func (s *SQLStore) CountUsers(ctx context.Context) (int, error) {
-	var n int
-	err := s.reader().QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&n)
-	return n, err
-}
-
-func scanUser(r scanner) (*User, error) {
-	var u User
-	var created int64
-	err := r.Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &created)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	u.CreatedAt = time.Unix(created, 0)
-	return &u, nil
-}
-
 // --- sessions ---
 
 // CreateSession also purges expired sessions; GetSession deletes only those
