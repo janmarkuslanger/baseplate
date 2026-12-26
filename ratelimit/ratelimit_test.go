@@ -142,3 +142,23 @@ func TestKeysAreBounded(t *testing.T) {
 		t.Error("new key rejected after the old keys expired")
 	}
 }
+
+func TestReleaseTakesBackOneAttempt(t *testing.T) {
+	l, _ := newLimiter()
+	for range 3 {
+		l.Allow("a", 3, time.Minute)
+	}
+	l.Release("a")
+	if !l.Allow("a", 3, time.Minute) {
+		t.Fatal("released attempt still counted")
+	}
+	if l.Allow("a", 3, time.Minute) {
+		t.Fatal("Release forgot the earlier attempts")
+	}
+	l.Release("unknown") // no attempts: nothing to do
+	l.Allow("b", 1, time.Minute)
+	l.Release("b")
+	if _, ok := l.hits["b"]; ok {
+		t.Error("key without attempts kept")
+	}
+}

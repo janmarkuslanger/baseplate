@@ -69,6 +69,20 @@ func (l *Limiter) Allow(key string, max int, window time.Duration) bool {
 	return true
 }
 
+// Release takes back the latest attempt of key, e.g. after a login that
+// succeeded. Unlike Reset it keeps the failed attempts before it, so whoever
+// succeeds once cannot clear the count of other attempts under the same key.
+func (l *Limiter) Release(key string) {
+	key = bucket(key)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if ts := l.hits[key]; len(ts) > 1 {
+		l.hits[key] = ts[:len(ts)-1]
+	} else {
+		delete(l.hits, key)
+	}
+}
+
 // Reset forgets all attempts of key.
 func (l *Limiter) Reset(key string) {
 	key = bucket(key)
