@@ -48,6 +48,7 @@ Public API = every package outside `internal/`. Each package's contract is its p
 | `mail` | outgoing mail | `Mailer`, `SMTP`, `LogMailer` |
 | `i18n` | translations | `Bundle`, `Catalog`, `Catalogs`, `M` |
 | `markdown` | escaping for Markdown output (`.md` variants, `llms.txt`, `Block.Markdown`) | `EscapeText`, `EscapeURL` |
+| `password` | argon2id password hashes (admin users, `plugins/access`) | `Hash`, `Check` |
 | `ratelimit` | in-memory sliding-window limits (login, `plugins/forms`, `plugins/access`) | `Limiter` |
 | `plugins/forms` | forms plugin (reference plugin) | `New` |
 | `internal/admin` | admin UI | – |

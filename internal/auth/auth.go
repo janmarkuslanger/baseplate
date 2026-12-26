@@ -1,5 +1,5 @@
-// Package auth handles admin users: password hashing, sessions, CSRF,
-// login rate limiting and API keys.
+// Package auth handles admin users: login with rate limiting, sessions,
+// CSRF and API keys.
 package auth
 
 import (
@@ -7,19 +7,16 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
-	"golang.org/x/crypto/argon2"
-
 	"github.com/janmarkuslanger/baseplate/i18n"
+	"github.com/janmarkuslanger/baseplate/password"
 	"github.com/janmarkuslanger/baseplate/ratelimit"
 	"github.com/janmarkuslanger/baseplate/storage"
 )
@@ -33,12 +30,8 @@ const (
 	// the form field must match the cookie).
 	LoginCSRFCookie = "bp_login_csrf"
 	sessionTTL      = 14 * 24 * time.Hour
-	argonTime       = 2
-	argonMemory     = 64 * 1024
-	argonPar        = 2
-	argonKeyLen     = 32
 	// maxHashing bounds concurrent password checks at login. Each needs
-	// argonMemory (64 MiB), so a login flood cannot exhaust memory.
+	// 64 MiB (package password), so a login flood cannot exhaust memory.
 	maxHashing = 4
 )
 
@@ -47,41 +40,11 @@ var (
 	ErrRateLimited  = i18n.Key("login.rateLimited")
 )
 
-// HashPassword returns an encoded argon2id hash.
-func HashPassword(pw string) string {
-	salt := randomBytes(16)
-	key := argon2.IDKey([]byte(pw), salt, argonTime, argonMemory, argonPar, argonKeyLen)
-	return fmt.Sprintf("argon2id$%d$%d$%d$%s$%s", argonTime, argonMemory, argonPar,
-		base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(key))
-}
+// HashPassword is password.Hash.
+func HashPassword(pw string) string { return password.Hash(pw) }
 
-// CheckPassword verifies pw against an encoded hash in constant time.
-func CheckPassword(encoded, pw string) bool {
-	var t, m uint32
-	var p uint8
-	parts := strings.Split(encoded, "$")
-	if len(parts) != 6 || parts[0] != "argon2id" {
-		return false
-	}
-	if _, err := fmt.Sscanf(parts[1]+" "+parts[2]+" "+parts[3], "%d %d %d", &t, &m, &p); err != nil {
-		return false
-	}
-	salt, err1 := base64.RawStdEncoding.DecodeString(parts[4])
-	want, err2 := base64.RawStdEncoding.DecodeString(parts[5])
-	if err1 != nil || err2 != nil {
-		return false
-	}
-	got := argon2.IDKey([]byte(pw), salt, t, m, p, uint32(len(want)))
-	return subtle.ConstantTimeCompare(got, want) == 1
-}
-
-func randomBytes(n int) []byte {
-	b := make([]byte, n)
-	if _, err := rand.Read(b); err != nil {
-		panic(err) // crypto/rand never fails on supported platforms
-	}
-	return b
-}
+// CheckPassword is password.Check.
+func CheckPassword(encoded, pw string) bool { return password.Check(encoded, pw) }
 
 func token() string { return rand.Text() }
 
