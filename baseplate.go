@@ -306,6 +306,7 @@ func (a *App) Setup(ctx context.Context) (err error) {
 	}
 	mediaStore := media.Store{Dir: filepath.Join(c.DataDir, mediaName)}
 	reg := plugin.NewRegistry(plugin.Services{Store: st, Mailer: mailer, Logger: c.Logger, ClientIP: clientIP, Media: mediaStore})
+	reg.Entries.MediaExists = mediaStore.Exists
 	if err := reg.Use(fields.Core{}); err != nil {
 		return err
 	}

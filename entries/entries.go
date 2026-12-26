@@ -52,6 +52,10 @@ type Service struct {
 	Schema *content.Schema
 	Hooks  hook.Host
 	Logger Logger
+	// MediaExists reports whether the media library has a file of that
+	// name. If set, a save that adds a reference to a missing file is
+	// refused. baseplate sets it before plugins register.
+	MediaExists func(name string) (bool, error)
 }
 
 // Save input. ID 0 creates (singletons save into their one document, adding
@@ -90,9 +94,10 @@ var ErrNotFound = errors.New("entries: not found")
 var ErrConflict = errors.New("entries: the draft was saved in the meantime")
 
 // Save validates and stores the draft of an entry and, with Publish,
-// publishes it. Validation, slug and URL conflicts, parent cycles, hook
-// refusals and invalid relations are returned as content.Errors (path "_"
-// for errors not tied to a field); other errors are internal.
+// publishes it. Validation, slug and URL conflicts, parent cycles, missing
+// media files, hook refusals and invalid relations are returned as
+// content.Errors (path "_" for errors not tied to a field); other errors are
+// internal.
 func (s *Service) Save(ctx context.Context, in Save) (*Result, error) {
 	t, ok := s.Schema.Type(in.Type)
 	if !ok {
@@ -140,6 +145,9 @@ func (s *Service) Save(ctx context.Context, in Save) (*Result, error) {
 			if err := checkRevision(ctx, st, e, in.Revision); err != nil {
 				return err
 			}
+		}
+		if err := s.checkMedia(ctx, st, e); err != nil {
+			return err
 		}
 		versions := []storage.Version{storage.Draft}
 		if in.Publish {

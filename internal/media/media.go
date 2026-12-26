@@ -135,6 +135,19 @@ func (s Store) Find(name string) (File, error) {
 	return newFile(name, info), nil
 }
 
+// Exists reports whether the library has a file called name, including files
+// copied into Dir by hand.
+func (s Store) Exists(name string) (bool, error) {
+	if name == "" || strings.HasPrefix(name, ".") || filepath.Base(name) != name {
+		return false, nil
+	}
+	info, err := os.Stat(filepath.Join(s.Dir, name))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil && !info.IsDir(), err
+}
+
 // Delete removes the file called name, with the errors of Find. It does not
 // check whether content still uses the file.
 func (s Store) Delete(name string) error {
