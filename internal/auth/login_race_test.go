@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/janmarkuslanger/baseplate/password"
 	"github.com/janmarkuslanger/baseplate/storage"
 )
 
@@ -27,7 +28,7 @@ func (s changingStore) CreateSession(ctx context.Context, ses *storage.Session) 
 func TestLoginDuringUserChange(t *testing.T) {
 	for name, change := range map[string]func(storage.Store, context.Context, int64) error{
 		"password": func(s storage.Store, ctx context.Context, id int64) error {
-			return s.SetPassword(ctx, id, HashPassword("new"))
+			return s.SetPassword(ctx, id, password.Hash("new"))
 		},
 		"remove": func(s storage.Store, ctx context.Context, id int64) error { return s.DeleteUser(ctx, id) },
 	} {
