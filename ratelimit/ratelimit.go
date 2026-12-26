@@ -1,4 +1,12 @@
-// Package ratelimit counts attempts per key in a sliding window, in memory.
+// Package ratelimit counts attempts per key in a sliding window, in memory:
+// counts are per process and gone after a restart. The core limits logins
+// with it; a plugin limits a public route the same way, usually with
+// plugin.Services.ClientIP as the key:
+//
+//	if !p.limiter.Allow(p.reg.ClientIP(r), 5, 10*time.Minute) {
+//		http.Error(w, "too many requests", http.StatusTooManyRequests)
+//		return
+//	}
 package ratelimit
 
 import (
@@ -16,6 +24,9 @@ const DefaultMaxKeys = 10_000
 // usually controls all of it, so per-address keys would let it pick a fresh
 // limit for every attempt. IPv4 and IPv4-mapped addresses and other keys
 // are used as given.
+//
+// Use one Limiter per limit: all its keys share MaxKeys, and it expects the
+// same window on every call.
 type Limiter struct {
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time

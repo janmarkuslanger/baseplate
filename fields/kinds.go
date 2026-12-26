@@ -66,8 +66,24 @@ func asString(raw any) (string, error) {
 		return v, nil
 	case float64:
 		return strconv.FormatFloat(v, 'f', -1, 64), nil
+	case int: // set by a hook or import
+		return strconv.Itoa(v), nil
+	case int64:
+		return strconv.FormatInt(v, 10), nil
 	}
 	return "", i18n.M("validation.text")
+}
+
+// richTextQuotes undoes the quote escaping of markup.SanitizeHTML.
+var richTextQuotes = strings.NewReplacer("&#34;", `"`, "&#39;", "'")
+
+// length counts the characters of a value for Field.Max. Rich text counts
+// quotes as one character, as the editor does, not as the entity stored.
+func length(kind, s string) int {
+	if kind == RichText {
+		s = richTextQuotes.Replace(s)
+	}
+	return utf8.RuneCountInString(s)
 }
 
 func stringKind(name string, st content.Storage, check func(f content.Field, s string) (string, error)) content.Kind {
@@ -85,11 +101,17 @@ func stringKind(name string, st content.Storage, check func(f content.Field, s s
 			if s == "" {
 				return nil, nil
 			}
-			if f.Max > 0 && utf8.RuneCountInString(s) > f.Max {
-				return nil, i18n.M("validation.maxLength", f.Max)
-			}
 			if check != nil {
-				return check(f, s)
+				if s, err = check(f, s); err != nil {
+					return nil, err
+				}
+				if s == "" {
+					return nil, nil
+				}
+			}
+			// Max is checked on the result, so a stored value passes again.
+			if f.Max > 0 && length(name, s) > f.Max {
+				return nil, i18n.M("validation.maxLength", f.Max)
 			}
 			return s, nil
 		},
@@ -148,6 +170,10 @@ func Kinds() []content.Kind {
 					return nil, nil
 				case float64:
 					return v, nil
+				case int: // set by a hook or import
+					return float64(v), nil
+				case int64:
+					return float64(v), nil
 				case string:
 					if strings.TrimSpace(v) == "" {
 						return nil, nil

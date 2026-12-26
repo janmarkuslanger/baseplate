@@ -42,29 +42,35 @@ Public API = every package outside `internal/`. Each package's contract is its p
 | `settings` | typed site settings | `Settings`, `Load` |
 | `fields` | built-in kinds, core blocks, page/settings types | `Core`, `CoreBlocks`, kind names, `RoutableFields` |
 | `storage` | persistence port + SQL implementation | `Store`, `Entry`, `EntryTable`, `Column` |
-| `storage/sqlite` | SQLite adapter | `Open` |
+| `storage/sqlite` | SQLite adapter | `Open`, `Backup` |
 | `render` | theme data contract and rendering | `Page`, `Ref`, `Meta` |
 | `build` | static site build, draft preview | `Builder.Build`, `Builder.Preview` |
 | `mail` | outgoing mail | `Mailer`, `SMTP`, `LogMailer` |
 | `i18n` | translations | `Bundle`, `Catalog`, `Catalogs`, `M` |
 | `markdown` | escaping for Markdown output (`.md` variants, `llms.txt`, `Block.Markdown`) | `EscapeText`, `EscapeURL` |
+| `password` | argon2id password hashes (admin users, `plugins/access`) | `Hash`, `Check` |
+| `ratelimit` | in-memory sliding-window limits (login, `plugins/forms`, `plugins/access`) | `Limiter` |
 | `plugins/forms` | forms plugin (reference plugin) | `New` |
+| `plugins/navigation` | menus with nested items, edited in the admin | `New` |
+| `plugins/access` | one username and password for the served site and media | `New` |
+| `plugins/localbusiness` | business details in the settings, `LocalBusiness` structured data | `New` |
 | `internal/admin` | admin UI | – |
 | `internal/auth` | users, sessions, CSRF, API keys | – |
 | `internal/media` | media library (plugins: `Services.Media`) | – |
 | `internal/markup` | HTML sanitizer, HTML → Markdown | – |
 | `internal/fileserver` | static files without directory listings (dist preview, media, admin assets) | – |
-| `internal/ratelimit` | in-memory sliding-window limits (login, forms) | – |
+| `internal/devreload` | reloads the browser when the theme changes (`serve --dev`) | – |
 | `internal/mcp` | MCP server for AI agents: content tools over stdio (`mcp` command) and Streamable HTTP at `/mcp` (API keys) | – |
 
 ## Databases
 
-baseplate ships SQLite only. The rest of the system depends on the
-`storage.Store` interface, so MySQL, Postgres or another database can be
-added later as an adapter; plugins with their own tables then add SQL for
-that database. An adapter must serialize `Entries.Atomic` transactions
-(also across processes), since slug, URL and singleton uniqueness rely on it,
-and read an entry or a list page from one snapshot, even when it takes
-several queries.
+baseplate supports SQLite only. The schema sync and the shared queries are
+written for it, and `Store.Migrate` and `Store.UseSchema` refuse any other
+`storage.Dialect` before touching the database. Migrations, also those of
+plugins with their own tables, carry SQL for `storage.SQLite`.
+
+The rest of the system depends on the `storage.Store` interface, so
+`Config.Store` can wrap or replace the store. Requirements:
+[`docs/configuration.md`](../docs/configuration.md#custom-store).
 
 Details: [`docs/internals.md`](../docs/internals.md), plugin API: [`docs/plugins.md`](../docs/plugins.md)

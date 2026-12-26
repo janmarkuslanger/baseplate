@@ -84,6 +84,7 @@
   "date.weekday.short.4": "Do.",
   "date.weekday.short.5": "Fr.",
   "date.weekday.short.6": "Sa.",
+  "edit.conflict": "Nicht gespeichert: Der Entwurf wurde in der Zwischenzeit an anderer Stelle gespeichert. Deine Eingaben stehen noch im Formular. Wenn du erneut speicherst, überschreibst du den anderen Stand.",
   "edit.delete": "{0} löschen",
   "edit.delete.confirm": "Diesen Eintrag wirklich löschen?",
   "edit.delete.usedIn": "Dieser Eintrag wird an {0} Stelle(n) verwendet (siehe „Verwendet in“). Entferne diese Verknüpfungen, um ihn löschen zu können.",

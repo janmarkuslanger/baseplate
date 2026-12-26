@@ -206,7 +206,9 @@ type Kind struct {
 	Name    string
 	Storage Storage
 	// Normalize validates a raw (JSON-decoded) value and returns the value to
-	// store. A nil Raw value means the field was empty or absent.
+	// store. A nil Raw value means the field was empty or absent. A save
+	// normalizes twice (before and after entries.BeforeSave), and stored
+	// values are saved again, so it must return its own results unchanged.
 	Normalize func(a NormalizeArgs) (any, error)
 	// Empty reports whether a normalized value counts as empty for Required.
 	Empty func(v any) bool

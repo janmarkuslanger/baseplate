@@ -97,6 +97,11 @@ Validation errors name the field path and the catalog key, e.g.
 input. Labels and messages are in the admin language
 (`BASEPLATE_ADMIN_LOCALE`).
 
+A storage error while reading the parents that make up an entry's URL is
+reported instead of returning a wrong URL. If it happens after
+`entries_save` stored the draft, the error says so and names the id and
+revision: read the entry again instead of repeating the save.
+
 ## Good to know
 
 | | |
@@ -104,7 +109,7 @@ input. Labels and messages are in the admin language
 | Several sites | the server instructions start with the site name and base URL from the published settings, so an agent connected to several sites uses the one the user names. Clients read them when they connect: reconnect after changing the settings |
 | Access | over HTTPS, an API key and its scope; over stdio, whoever can run the binary on the data directory has full access to the content: give agents a binary only where you would give them the database |
 | Authors | over HTTPS, saves carry the user of the key; over stdio, no user (`entries.Event.UserID` is 0) |
-| Concurrent edits | a save that changes some fields keeps what editors saved meanwhile in the others (it is merged again if the draft changed while saving). A change based on what the agent read earlier passes that `revision` and is refused if an editor saved since |
+| Concurrent edits | a save that changes some fields keeps what editors saved meanwhile in the others (it is merged again if the draft changed while saving). A change based on what the agent read earlier passes that `revision` and is refused if an editor saved since. The other way round, an editor who has the entry open while the agent saves is told so on saving, and overwrites the agent's draft only by saving again |
 | Groups, lists, blocks | replaced as a whole by a save; items keep their `_key` to stay the same stored item |
 | Preview | needs published settings with a base URL, like the preview in the admin |
 | Locales | the site language only, like the admin |

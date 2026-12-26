@@ -32,13 +32,14 @@
 | Markup | `internal/markup`, `markdown` | HTML sanitizer, HTML → Markdown, Markdown escaping |
 | Build | `build`, `render` | static site + SEO/LLM files |
 | Mail | `mail` | outgoing e-mail |
+| Security helpers | `password`, `ratelimit` | password hashes and rate limits, for the core and plugins |
 
 ## Dependencies
 
 ```
 baseplate ─▶ internal/admin ─▶ build ─▶ render ─▶ plugin ─▶ entries ─▶ storage ─▶ content ─▶ i18n ─▶ hook
                                              fields ─▶ settings          mail
-plugins/* ─▶ public packages only
+plugins/* ─▶ public packages only (tests/plugin_boundary_test.go)
 ```
 
 ## Runtime

@@ -9,7 +9,7 @@ import (
 	"github.com/janmarkuslanger/baseplate/content"
 )
 
-// dialectSQL holds the SQL that differs between databases.
+// dialectSQL holds the SQL specific to a dialect; there is only SQLite.
 type dialectSQL struct {
 	idPK     string
 	types    map[content.Storage]string

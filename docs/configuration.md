@@ -15,9 +15,23 @@
 | `BASEPLATE_ADMIN_LOCALE` | `de` | admin language (catalogs in [`i18n/locales`](../i18n/locales)) |
 | `BASEPLATE_TRUSTED_PROXY_HEADER` | off | e.g. `X-Forwarded-For`; client IP for rate limits, taken from the last address in the header. Only set it behind exactly one proxy that sets or appends the header |
 
-`Config.Store` and `Config.Mailer` replace the default SQLite storage and SMTP mailer. A replacement store must serialize `Entries.Atomic` transactions (also across processes); slug and singleton uniqueness rely on it.
+`Config.Store` and `Config.Mailer` replace the default SQLite store ([requirements](#custom-store)) and SMTP mailer.
 
 The media library takes images (jpg, png, gif, webp, avif), PDFs and videos (mp4, webm). Upload limits are set in the admin under **Settings → Medien**: 20 MB for images and PDFs and 100 MB for videos unless set, at most 1024 MB each; like all settings they apply once published. An upload may take as long as its limit needs at 256 KB/s (at least 5 minutes), beyond the server's read and write timeouts. A proxy in front of baseplate needs a matching body size limit and timeout (nginx: `client_max_body_size`). Plugins saving through `Services.Media` get the default limits.
+
+## Custom store
+
+SQLite is the only supported database. `Config.Store` takes any `storage.Store`, e.g. to wrap the default one with logging or caching; baseplate then opens no database itself (media stays in `BASEPLATE_DATA_DIR`). `App.Close`, also called when a command ends, closes the store; if `App.Setup` fails, closing it is up to you.
+
+| A store must | Why |
+|---|---|
+| serialize `Entries.Atomic` transactions, also across processes sharing the database | slug, URL and singleton uniqueness rely on it |
+| read an entry or a list page (with its count) from one snapshot, even when it takes several queries | a concurrent publish shows up entirely or not at all |
+
+To wrap the default store, embed the `*storage.SQLStore` returned by `sqlite.Open` and override single methods:
+
+- methods added to `storage.Store` later are promoted from the embedded store, so they do not break the build; they also bypass the wrapper until it overrides them
+- overrides apply to calls on the wrapper only. `Atomic` and `RunOnce` hand out plain `SQLStore` views bound to the transaction, and `Services.Entries` saves, publishes and deletes on such a view: to intercept those calls, override `Atomic` (and `RunOnce` for data migrations) as well and wrap the view passed to the callback
 
 ## Commands
 
@@ -26,8 +40,40 @@ The media library takes images (jpg, png, gif, webp, avif), PDFs and videos (mp4
 | `serve` | start the admin and API server, with MCP for AI agents at `/mcp` ([mcp.md](mcp.md)) |
 | `build` | build the static site into the dist directory |
 | `migrate` | apply database migrations (also runs on every start) |
+| `backup DIR` | copy the database and the media library to `DIR`; see [Backup and restore](#backup-and-restore) |
 | `user add EMAIL` | create an admin user; the password is read from stdin |
+| `user passwd EMAIL` | change a user's password, read from stdin, and end all their sessions; their API keys keep working until revoked in the admin |
+| `user remove EMAIL` | delete a user with all their sessions and API keys |
 | `mcp` | serve the content to an AI agent over MCP on stdin/stdout; reads entries and saves drafts ([mcp.md](mcp.md)) |
+
+## Backup and restore
+
+```sh
+<binary> backup /var/backups/site-2025-01-31
+```
+
+`backup DIR` copies the database (`DIR/baseplate.db`) and the media library (`DIR/media`) of `BASEPLATE_DATA_DIR`. It may run while the server does: the database copy is one consistent state, and saves go on meanwhile. Do not copy `data/` by hand while the server runs; recent changes are in a separate file (`baseplate.db-wal`), so such a copy can be outdated or damaged.
+
+- `DIR` must be missing or empty, and outside the media library and the dist directory, whose files are public. Use a new directory per backup; old ones are not removed.
+- `backup` applies no migrations, so the new binary can also take the backup before an update.
+- If `backup` fails, it exits with an error and removes what it wrote. If it is killed, `DIR` holds a `baseplate.db.partial` instead of `baseplate.db`: delete it.
+- The copy holds password hashes and form submissions. The database copy is readable only by the user running the command; keep it that way when moving it elsewhere.
+- Not included: `dist/` (run `build`), the theme and the environment variables.
+- With `Config.Store` set, `backup` refuses; use the tools of that database.
+
+`DIR` is a complete data directory. To restore, stop the server, move the current data directory away and put a copy of the backup in its place, owned by the user the server runs as:
+
+```sh
+mv data data.old
+cp -Rp /var/backups/site-2025-01-31 data
+```
+
+Then start the server and run `build`. To check a backup without touching the site, start a second server on it, on a copy because the start applies migrations:
+
+```sh
+cp -Rp /var/backups/site-2025-01-31 /tmp/check
+BASEPLATE_DATA_DIR=/tmp/check BASEPLATE_DIST_DIR=/tmp/check-dist BASEPLATE_ADDR=127.0.0.1:8081 <binary> serve
+```
 
 ## Updating
 
@@ -35,4 +81,4 @@ The media library takes images (jpg, png, gif, webp, avif), PDFs and videos (mp4
 go get -u github.com/janmarkuslanger/baseplate
 ```
 
-Database migrations run automatically on the next start.
+Database migrations run automatically on the next start. Take a [backup](#backup-and-restore) first: an older binary may not work with a migrated database.
