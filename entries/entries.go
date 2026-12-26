@@ -29,9 +29,10 @@ type Event struct {
 
 var (
 	// BeforeSave runs after validation, before the entry is stored. Plugins
-	// may change Entry.Data. An error aborts the save and is shown to the
-	// editor.
-	BeforeSave = hook.NewAction[*Event]("entry.beforeSave", "after validation, before an entry is stored; error aborts the save")
+	// may change Entry.Data; it is validated again afterwards and the slug is
+	// read from it, so a change to Entry.Slug itself is lost. An error aborts
+	// the save and is shown to the editor.
+	BeforeSave = hook.NewAction[*Event]("entry.beforeSave", "after validation, before an entry is stored; changed data is validated again; error aborts the save")
 	// AfterSave runs after an entry was stored. Errors are logged.
 	AfterSave = hook.NewAction[*Event]("entry.afterSave", "after an entry was stored; errors are logged")
 	// PublishedChanged runs after published content changed: a publish, an
@@ -103,24 +104,23 @@ func (s *Service) Save(ctx context.Context, in Save) (*Result, error) {
 	}
 
 	clean, err := s.Schema.Validate(t.Fields, in.Data)
-	errs, isValidation := errors.AsType[content.Errors](err)
-	if err != nil && !isValidation {
+	if err != nil {
 		return nil, err
 	}
-	if len(errs) > 0 {
-		return nil, errs
-	}
-
-	if t.Singleton {
-		e.Slug = t.Name
-	} else {
-		e.Slug, _ = clean["slug"].(string)
-	}
-	e.Data = clean
+	setData(t, e, clean)
 	ev := &Event{Entry: e, Type: t, UserID: in.UserID}
 	if err := BeforeSave.Run(ctx, s.Hooks, ev); err != nil {
 		return nil, content.Errors{"_": err}
 	}
+	// Hooks may have changed the data, the slug included.
+	if clean, err = s.Schema.Validate(t.Fields, e.Data); err != nil {
+		// The input was valid, so this is for the developer of the hook.
+		if s.Logger != nil {
+			s.Logger.Error("entry hook left invalid data", "type", t.Name, "err", err)
+		}
+		return nil, err
+	}
+	setData(t, e, clean)
 	// The uniqueness checks and the writes share one transaction, so
 	// concurrent saves cannot both pass the check. Hooks run before it:
 	// they may use the store, which the transaction holds.
@@ -252,6 +252,17 @@ func (s *Service) Delete(ctx context.Context, typ string, id int64) (changed boo
 	t, _ := s.Schema.Type(typ)
 	s.publishedChanged(ctx, &Event{Entry: pub, Type: t})
 	return true, nil
+}
+
+// setData gives e validated data and the slug that belongs to it: the slug
+// field, or the type name for a singleton.
+func setData(t *content.Type, e *storage.Entry, clean map[string]any) {
+	e.Data = clean
+	if t.Singleton {
+		e.Slug = t.Name
+		return
+	}
+	e.Slug, _ = clean["slug"].(string)
 }
 
 // load returns the draft to update, or a new one. An ID without a draft in
