@@ -3,7 +3,6 @@ package admin
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -14,7 +13,6 @@ import (
 	"github.com/janmarkuslanger/baseplate/entries"
 	"github.com/janmarkuslanger/baseplate/fields"
 	"github.com/janmarkuslanger/baseplate/i18n"
-	"github.com/janmarkuslanger/baseplate/internal/auth"
 	"github.com/janmarkuslanger/baseplate/settings"
 	"github.com/janmarkuslanger/baseplate/storage"
 )
@@ -120,6 +118,7 @@ type editPage struct {
 	Labels   map[string]string
 	Settings map[string]any
 	IsNew    bool
+	Unsaved  bool // Data is what the editor typed, refused by a save
 	UsedIn   []usedIn
 }
 
@@ -173,37 +172,51 @@ func (a *Admin) usedIn(r *http.Request, t *content.Type, e *storage.Entry) []use
 	return out
 }
 
+// draft returns the draft the editor shows: the one with the id, or that
+// of a singleton whatever the id. A new entry (id 0) and a singleton not
+// saved yet are empty, with ID and Revision 0.
+func (a *Admin) draft(ctx context.Context, t *content.Type, id int64) (*storage.Entry, error) {
+	if t.Singleton {
+		var err error
+		id, err = a.store().SingletonID(ctx, t.Name)
+		if err != nil && !errors.Is(err, storage.ErrNotFound) {
+			return nil, err
+		}
+	}
+	if id > 0 {
+		e, err := a.store().GetEntry(ctx, t.Name, id, "", storage.Draft)
+		// A singleton may exist in other locales only.
+		if !t.Singleton || !errors.Is(err, storage.ErrNotFound) {
+			return e, err
+		}
+	}
+	return &storage.Entry{Type: t.Name, Version: storage.Draft, Data: map[string]any{}}, nil
+}
+
 func (a *Admin) edit(w http.ResponseWriter, r *http.Request) {
 	t, ok := a.contentType(w, r)
 	if !ok {
 		return
 	}
-	e := &storage.Entry{Type: t.Name, Version: storage.Draft, Data: map[string]any{}}
-	switch {
-	case t.Singleton:
-		got, err := a.store().GetEntryBySlug(r.Context(), t.Name, t.Name, "", storage.Draft)
-		if err == nil {
-			e = got
-		} else if !errors.Is(err, storage.ErrNotFound) {
-			a.fail(w, err)
-			return
-		}
-	case r.PathValue("id") != "":
-		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		got, err := a.store().GetEntry(r.Context(), t.Name, id, "", storage.Draft)
-		if errors.Is(err, storage.ErrNotFound) || (err == nil && got.Type != t.Name) {
-			http.NotFound(w, r)
-			return
-		}
-		if err != nil {
-			a.fail(w, err)
-			return
-		}
-		e = got
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if r.PathValue("id") != "" && id <= 0 && !t.Singleton {
+		http.NotFound(w, r)
+		return
+	}
+	e, err := a.draft(r.Context(), t, id)
+	if errors.Is(err, storage.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		a.fail(w, err)
+		return
 	}
 	a.renderEdit(w, r, http.StatusOK, t, e, e.Data, nil)
 }
 
+// renderEdit shows the editor with data. The form carries e.Revision: the
+// next save is refused if the draft has another one by then.
 func (a *Admin) renderEdit(w http.ResponseWriter, r *http.Request, status int, t *content.Type, e *storage.Entry, data map[string]any, errs content.Errors) {
 	blocks := map[string]any{}
 	labels := map[string]string{}
@@ -226,7 +239,7 @@ func (a *Admin) renderEdit(w http.ResponseWriter, r *http.Request, status int, t
 	}
 	a.render(w, r, status, a.pages["edit"], view{Title: title, Active: "c/" + t.Name, Flash: a.flash(r), Page: editPage{
 		Type: t, Entry: e, Data: skeleton(t.Fields, data), Errors: a.translateErrors(errs), Blocks: blocks, Labels: labels,
-		Settings: cfg.Data, IsNew: e.ID == 0, UsedIn: a.usedIn(r, t, e),
+		Settings: cfg.Data, IsNew: e.ID == 0, Unsaved: r.PostForm.Has("data"), UsedIn: a.usedIn(r, t, e),
 	}})
 }
 
@@ -267,52 +280,6 @@ func skeleton(fs []content.Field, data map[string]any) map[string]any {
 		}
 	}
 	return data
-}
-
-func (a *Admin) save(w http.ResponseWriter, r *http.Request) {
-	t, ok := a.contentType(w, r)
-	if !ok {
-		return
-	}
-	var raw map[string]any
-	if err := json.Unmarshal([]byte(r.FormValue("data")), &raw); err != nil {
-		http.Error(w, a.t("error.badData"), http.StatusBadRequest)
-		return
-	}
-	in := entries.Save{Type: t.Name, Data: raw, Publish: r.FormValue("publish") != ""}
-	in.ID, _ = strconv.ParseInt(r.FormValue("id"), 10, 64)
-	if cur := auth.FromContext(r.Context()); cur != nil {
-		in.UserID = cur.User.ID
-	}
-	res, err := a.Reg.Entries.Save(r.Context(), in)
-	var errs content.Errors
-	switch {
-	case errors.Is(err, entries.ErrNotFound):
-		http.NotFound(w, r)
-		return
-	case errors.As(err, &errs):
-		// Re-render with what the editor typed.
-		e := &storage.Entry{Type: t.Name, ID: in.ID, Version: storage.Draft, Data: raw}
-		if in.ID > 0 {
-			if got, err := a.store().GetEntry(r.Context(), t.Name, in.ID, "", storage.Draft); err == nil {
-				e.PublishedAt, e.Changed, e.UpdatedAt = got.PublishedAt, got.Changed, got.UpdatedAt
-			}
-		}
-		a.renderEdit(w, r, http.StatusUnprocessableEntity, t, e, raw, errs)
-		return
-	case err != nil:
-		a.fail(w, err)
-		return
-	}
-	fl := "saved"
-	if in.Publish {
-		fl = "published"
-	}
-	target := fmt.Sprintf("/admin/c/%s/%d?flash=%s", t.Name, res.Entry.ID, fl)
-	if t.Singleton {
-		target = "/admin/c/" + t.Name + "?flash=" + fl
-	}
-	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
 // unpublish takes an entry off the site; its draft stays.
