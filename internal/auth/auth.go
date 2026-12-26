@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -69,7 +71,8 @@ type Manager struct {
 	// (slog.Default() if nil).
 	Logger *slog.Logger
 
-	limiter ratelimit.Limiter
+	// ipLimiter counts logins per client, accountLimiter per account.
+	ipLimiter, accountLimiter ratelimit.Limiter
 	// dummyHash is checked for unknown users so timing does not reveal
 	// which e-mails exist.
 	dummyOnce sync.Once
@@ -83,7 +86,7 @@ type Manager struct {
 // for rate limiting (typically the remote IP). The returned session carries
 // the token for the cookie; the store keeps only its hash.
 func (m *Manager) Login(ctx context.Context, key, email, pw string) (*storage.Session, error) {
-	if !m.limiter.Allow(key, limitMax, limitWindow) {
+	if !m.ipLimiter.Allow(key, limitMax, limitWindow) {
 		return nil, ErrRateLimited
 	}
 	u, err := m.Store.GetUserByEmail(ctx, email)
@@ -91,6 +94,10 @@ func (m *Manager) Login(ctx context.Context, key, email, pw string) (*storage.Se
 		u = nil // checked against a dummy hash, so timing does not reveal it
 	} else if err != nil {
 		return nil, err
+	}
+	account := accountKey(u, email)
+	if !m.accountLimiter.Allow(account, accountLimitMax, limitWindow) {
+		return nil, ErrRateLimited
 	}
 	release, err := m.acquire(ctx)
 	if err != nil {
@@ -107,7 +114,6 @@ func (m *Manager) Login(ctx context.Context, key, email, pw string) (*storage.Se
 	if !ok {
 		return nil, ErrInvalidLogin
 	}
-	m.limiter.Reset(key)
 	tok := token()
 	s := storage.Session{Token: tokenHash(tok), UserID: u.ID, CSRF: token(), ExpiresAt: time.Now().Add(sessionTTL)}
 	if err := m.Store.CreateSession(ctx, &s); err != nil {
@@ -123,6 +129,10 @@ func (m *Manager) Login(ctx context.Context, key, email, pw string) (*storage.Se
 	if err != nil {
 		return nil, fmt.Errorf("get user %d: %w", u.ID, err)
 	}
+	// Only this attempt is taken back: resetting the counts would let the
+	// owner of one account clear them between guesses at another.
+	m.ipLimiter.Release(key)
+	m.accountLimiter.Release(account)
 	s.Token = tok
 	return &s, nil
 }
@@ -283,8 +293,23 @@ func (m *Manager) logger() *slog.Logger {
 	return slog.Default()
 }
 
-// Login allows limitMax attempts per key per limitWindow.
+// Login allows limitMax failed attempts per key and accountLimitMax per
+// account and limitWindow. The account limit slows down guessing from many
+// addresses. It is far higher, since reaching it locks out the owner too:
+// a single address cannot do that.
 const (
-	limitWindow = 15 * time.Minute
-	limitMax    = 10
+	limitWindow     = 15 * time.Minute
+	limitMax        = 10
+	accountLimitMax = 100
 )
+
+// accountKey is the key the attempts at an account count under. Unknown
+// e-mails are limited as well, so the limit does not reveal which exist, but
+// share 4096 keys: made-up addresses cannot fill the limiter's table, which
+// would refuse every login.
+func accountKey(u *storage.User, email string) string {
+	if u != nil {
+		return "user:" + strconv.FormatInt(u.ID, 10)
+	}
+	return "unknown:" + tokenHash(strings.ToLower(email))[:3]
+}
