@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"io/fs"
 	"maps"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -148,5 +151,48 @@ func TestStoreLimits(t *testing.T) {
 		if c.ok && err != nil || !c.ok && !errors.Is(err, ErrSize) {
 			t.Errorf("%s (%d bytes): %v", c.name, c.size, err)
 		}
+	}
+}
+
+func TestDelete(t *testing.T) {
+	root := t.TempDir()
+	s := Store{Dir: filepath.Join(root, "media")}
+	url, err := s.Save(strings.NewReader("\x89PNG\r\n\x1a\n"), "Über uns.PNG")
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := strings.TrimPrefix(url, "/media/")
+	for _, p := range []string{"secret.png", "media/.hidden.png", "media/my photo.png", "media/dir.png/x"} {
+		p = filepath.Join(root, p)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, bad := range []string{"", ".", "..", "../secret.png", `..\secret.png`, "dir.png/x", "dir.png", ".hidden.png",
+		"my photo.png", name + ".", name + "\n", "missing.png", s.Dir + "/" + name} {
+		if err := s.Delete(bad); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("Delete(%q) = %v, want fs.ErrNotExist", bad, err)
+		}
+	}
+	files, err := s.List()
+	if err != nil || len(files) != 2 {
+		t.Fatalf("files after refused deletes: %+v %v", files, err)
+	}
+	for _, f := range files {
+		if f.Deletable() != (f.Name == name) {
+			t.Errorf("%q: Deletable = %v", f.Name, f.Deletable())
+		}
+	}
+	if err := s.Delete(name); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Find(name); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("Find after Delete: %v", err)
+	}
+	if err := s.Delete(name); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("second Delete: %v", err)
 	}
 }

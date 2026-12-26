@@ -34,5 +34,10 @@
 {{end}}
 </html>{{end}}
 
+{{/* used-in lists the entries of a []usedIn. */}}
+{{define "used-in"}}<ul class="used-in">
+    {{range .}}<li>{{if .URL}}<a href="{{.URL}}">{{.Title}}</a>{{else}}{{.Title}}{{end}} <span class="muted">· {{.Type}} · {{.Field}}</span></li>{{end}}
+  </ul>{{end}}
+
 {{/* status shows the publication state of a draft entry. */}}
 {{define "status"}}{{if .Published}}<span class="pill pill--ok">{{t "status.published"}}</span>{{if .Changed}} <span class="pill">{{t "status.changed"}}</span>{{end}}{{else}}<span class="pill">{{t "status.draft"}}</span>{{end}}{{end}}

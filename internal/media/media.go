@@ -9,9 +9,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -107,6 +109,41 @@ type File struct {
 	IsVideo  bool
 }
 
+// deletable matches the names Delete accepts: no path, no leading dot, and
+// only characters that every text spells the same way. References to a file
+// are found by its URL as text; a name such as "My photo.png" (copied into
+// Dir by hand) can appear there escaped and would look unused.
+var deletable = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$`)
+
+// Deletable reports whether Delete accepts the file's name. It holds for
+// every name Save creates.
+func (f File) Deletable() bool { return deletable.MatchString(f.Name) }
+
+// Find returns the file called name; the error is fs.ErrNotExist if there
+// is none or the name is not deletable.
+func (s Store) Find(name string) (File, error) {
+	if !deletable.MatchString(name) {
+		return File{}, fs.ErrNotExist
+	}
+	info, err := os.Lstat(filepath.Join(s.Dir, name))
+	if err != nil {
+		return File{}, err
+	}
+	if info.IsDir() {
+		return File{}, fs.ErrNotExist
+	}
+	return newFile(name, info), nil
+}
+
+// Delete removes the file called name, with the errors of Find. It does not
+// check whether content still uses the file.
+func (s Store) Delete(name string) error {
+	if _, err := s.Find(name); err != nil {
+		return err
+	}
+	return os.Remove(filepath.Join(s.Dir, name))
+}
+
 // Save stores r under a content-addressed name and returns its URL.
 // Uploading the same file twice yields the same URL.
 func (s Store) Save(r io.Reader, filename string) (string, error) {
@@ -168,12 +205,16 @@ func (s Store) List() ([]File, error) {
 		if err != nil {
 			continue
 		}
-		ext := strings.ToLower(filepath.Ext(e.Name()))
-		out = append(out, File{Name: e.Name(), URL: "/media/" + e.Name(), Size: info.Size(), Modified: info.ModTime(),
-			IsImage: ext != ".pdf" && !videos[ext], IsVideo: videos[ext]})
+		out = append(out, newFile(e.Name(), info))
 	}
 	slices.SortFunc(out, func(a, b File) int { return b.Modified.Compare(a.Modified) }) // newest first
 	return out, nil
+}
+
+func newFile(name string, info fs.FileInfo) File {
+	ext := strings.ToLower(filepath.Ext(name))
+	return File{Name: name, URL: "/media/" + name, Size: info.Size(), Modified: info.ModTime(),
+		IsImage: ext != ".pdf" && !videos[ext], IsVideo: videos[ext]}
 }
 
 func slugify(s string) string {
