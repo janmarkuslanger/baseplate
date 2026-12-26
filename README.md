@@ -31,7 +31,7 @@ database server, no runtime on the host.
 |---|---|
 | **Updates are `go get -u`** | baseplate is a dependency of your project, not a copy of it. No fork to merge, no vendored CMS code |
 | **No overhead** | one process, no queues, no cache layer, no extra services. Go compiles to one native binary and the build renders pages in parallel (one worker per CPU) |
-| **One binary, one data directory** | admin, build and endpoints run in the same process; state is a SQLite file and a media folder. Back up = copy `data/` |
+| **One binary, one data directory** | admin, build and endpoints run in the same process; state is a SQLite file and a media folder. `backup DIR` copies both, also while the server runs |
 | **A fast, boring site** | `build` writes plain HTML to `dist/`. Host it on any CDN or web server; the CMS can stay offline |
 | **Schema in code, reviewed in git** | content types are Go values next to your theme. A schema change is a diff, and migrations run on start |
 | **Extensible without forking** | content types, blocks, field kinds, admin pages, endpoints and hooks all come from plugins, including the built-in ones |
@@ -106,6 +106,7 @@ go run . build                      # static site in ./dist
 | `serve` | admin, media and plugin endpoints; `serve --dev` renders every page live and reloads it when the theme changes (see below) |
 | `build` | write the static site to `dist/` |
 | `migrate` | apply migrations (also runs on every start) |
+| `backup DIR` | copy the database and the media library to `DIR`, also while the server runs (see [docs/configuration.md](docs/configuration.md#backup-and-restore)) |
 | `user add EMAIL` | create an admin user; the password is read from stdin |
 | `mcp` | serve the content to an AI agent over MCP (stdio): read entries, save drafts; publishing stays with editors. `serve` offers the same at `/mcp` for agents with an API key from the admin, such as a Claude connector (see [docs/mcp.md](docs/mcp.md)) |
 

@@ -201,6 +201,8 @@ commands:
                    live from drafts and reloads them on theme changes
   build            build the static site into the dist directory
   migrate          apply database migrations
+  backup DIR       copy the database and the media library to DIR, also while
+                   the server runs; applies no migrations
   user add EMAIL   create an admin user (password is read from stdin)
   mcp              serve the content to an AI agent over MCP on stdin and
                    stdout; it reads entries and saves drafts, never publishes
@@ -220,6 +222,9 @@ func (a *App) Run(ctx context.Context, args []string, stdin io.Reader, stdout io
 		if err := fs.Parse(args[1:]); err != nil {
 			return err
 		}
+	}
+	if args[0] == "backup" { // before Setup, which migrates the database
+		return a.backupCmd(ctx, args[1:], stdout)
 	}
 	if err := a.Setup(ctx); err != nil {
 		return err
@@ -269,7 +274,7 @@ func (a *App) Setup(ctx context.Context) (err error) {
 	}
 	st := c.Store
 	if st == nil {
-		st, err = sqlite.Open(filepath.Join(c.DataDir, "baseplate.db"))
+		st, err = sqlite.Open(filepath.Join(c.DataDir, dbFile))
 		if err != nil {
 			return fmt.Errorf("open database: %w", err)
 		}
@@ -296,7 +301,7 @@ func (a *App) Setup(ctx context.Context) (err error) {
 	if c.TrustedProxyHeader != "" {
 		clientIP = plugin.ProxyIP(c.TrustedProxyHeader)
 	}
-	mediaStore := media.Store{Dir: filepath.Join(c.DataDir, "media")}
+	mediaStore := media.Store{Dir: filepath.Join(c.DataDir, mediaName)}
 	reg := plugin.NewRegistry(plugin.Services{Store: st, Mailer: mailer, Logger: c.Logger, ClientIP: clientIP, Media: mediaStore})
 	if err := reg.Use(fields.Core{}); err != nil {
 		return err
