@@ -51,11 +51,15 @@ Public API = every package outside `internal/`. Each package's contract is its p
 | `password` | argon2id password hashes (admin users, `plugins/access`) | `Hash`, `Check` |
 | `ratelimit` | in-memory sliding-window limits (login, `plugins/forms`, `plugins/access`) | `Limiter` |
 | `plugins/forms` | forms plugin (reference plugin) | `New` |
+| `plugins/navigation` | menus with nested items, edited in the admin | `New` |
+| `plugins/access` | one username and password for the served site and media | `New` |
+| `plugins/localbusiness` | business details in the settings, `LocalBusiness` structured data | `New` |
 | `internal/admin` | admin UI | – |
 | `internal/auth` | users, sessions, CSRF, API keys | – |
 | `internal/media` | media library (plugins: `Services.Media`) | – |
 | `internal/markup` | HTML sanitizer, HTML → Markdown | – |
 | `internal/fileserver` | static files without directory listings (dist preview, media, admin assets) | – |
+| `internal/devreload` | reloads the browser when the theme changes (`serve --dev`) | – |
 | `internal/mcp` | MCP server for AI agents: content tools over stdio (`mcp` command) and Streamable HTTP at `/mcp` (API keys) | – |
 
 ## Databases
