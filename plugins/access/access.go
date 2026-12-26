@@ -22,8 +22,8 @@ import (
 
 	"github.com/janmarkuslanger/baseplate/i18n"
 	"github.com/janmarkuslanger/baseplate/internal/auth"
-	"github.com/janmarkuslanger/baseplate/internal/ratelimit"
 	"github.com/janmarkuslanger/baseplate/plugin"
+	"github.com/janmarkuslanger/baseplate/ratelimit"
 	"github.com/janmarkuslanger/baseplate/storage"
 )
 
