@@ -97,6 +97,11 @@ Validation errors name the field path and the catalog key, e.g.
 input. Labels and messages are in the admin language
 (`BASEPLATE_ADMIN_LOCALE`).
 
+A storage error while reading the parents that make up an entry's URL is
+reported instead of returning a wrong URL. If it happens after
+`entries_save` stored the draft, the error says so and names the id and
+revision: read the entry again instead of repeating the save.
+
 ## Good to know
 
 | | |
