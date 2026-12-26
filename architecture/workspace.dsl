@@ -11,7 +11,7 @@ workspace "baseplate" "A customer website built on baseplate." {
 
         site = softwareSystem "Customer website" "Customer project built on the baseplate Go module." {
             app = container "baseplate binary" "Admin, static site generator and public endpoints (forms) in one process. Customer main.go + baseplate + plugins." "Go"
-            db = container "Database" "Entries, components, relations, users, sessions, API keys, plugin tables. Replaceable via Config.Store." "SQLite (modernc.org/sqlite)" "Database"
+            db = container "Database" "Entries, components, relations, users, sessions, API keys, plugin tables. Config.Store can replace or wrap the store." "SQLite (modernc.org/sqlite)" "Database"
             media = container "Media store" "Uploaded files in DataDir/media." "File system" "Folder"
             dist = container "Static site" "HTML, Markdown variants, sitemap.xml, robots.txt, llms.txt, assets and media in dist/. Served by the binary or any static host." "Static files" "Folder"
         }

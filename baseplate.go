@@ -83,7 +83,8 @@ type Config struct {
 	// counts. Only set it behind exactly one proxy that sets or appends the
 	// header. Default: off.
 	TrustedProxyHeader string
-	// Store overrides the storage adapter. Default: SQLite in DataDir.
+	// Store replaces or wraps the default store, SQLite in DataDir
+	// (requirements: docs/configuration.md, "Custom store").
 	Store storage.Store
 	// Mailer overrides the mailer built from SMTP.
 	Mailer mail.Mailer
