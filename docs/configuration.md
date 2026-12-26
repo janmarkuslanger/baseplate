@@ -27,6 +27,8 @@ The media library takes images (jpg, png, gif, webp, avif), PDFs and videos (mp4
 | `build` | build the static site into the dist directory |
 | `migrate` | apply database migrations (also runs on every start) |
 | `user add EMAIL` | create an admin user; the password is read from stdin |
+| `user passwd EMAIL` | change a user's password, read from stdin, and end all their sessions; their API keys keep working until revoked in the admin |
+| `user remove EMAIL` | delete a user with all their sessions and API keys |
 | `mcp` | serve the content to an AI agent over MCP on stdin/stdout; reads entries and saves drafts ([mcp.md](mcp.md)) |
 
 ## Updating

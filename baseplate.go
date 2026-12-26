@@ -10,7 +10,6 @@
 package baseplate
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -19,7 +18,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
-	netmail "net/mail"
 	"os"
 	"os/signal"
 	"path"
@@ -202,6 +200,11 @@ commands:
   build            build the static site into the dist directory
   migrate          apply database migrations
   user add EMAIL   create an admin user (password is read from stdin)
+  user passwd EMAIL
+                   change a user's password (read from stdin) and log the
+                   user out everywhere; API keys keep working
+  user remove EMAIL
+                   delete a user with all sessions and API keys
   mcp              serve the content to an AI agent over MCP on stdin and
                    stdout; it reads entries and saves drafts, never publishes
                    (serve offers the same at /mcp for agents with an API key)
@@ -476,34 +479,4 @@ func (a *App) serve(ctx context.Context) error {
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdown)
-}
-
-func (a *App) userCmd(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	fsys := flag.NewFlagSet("user add", flag.ContinueOnError)
-	name := fsys.String("name", "", "display name")
-	if len(args) < 1 || args[0] != "add" {
-		return errors.New("usage: user add [-name NAME] EMAIL")
-	}
-	if err := fsys.Parse(args[1:]); err != nil {
-		return err
-	}
-	email := fsys.Arg(0)
-	if addr, err := netmail.ParseAddress(email); err != nil || addr.Address != email {
-		return fmt.Errorf("invalid e-mail address %q – usage: user add [-name NAME] EMAIL", email)
-	}
-	fmt.Fprint(stdout, "password (min. 10 characters): ")
-	pw, err := bufio.NewReader(stdin).ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
-		return err
-	}
-	pw = strings.TrimRight(pw, "\r\n")
-	if len([]rune(pw)) < 10 {
-		return errors.New("password must have at least 10 characters")
-	}
-	u := &storage.User{Email: email, Name: *name, PasswordHash: auth.HashPassword(pw)}
-	if err := a.Registry.Store.CreateUser(ctx, u); err != nil {
-		return fmt.Errorf("create user: %w", err)
-	}
-	fmt.Fprintf(stdout, "\nuser %s created\n", u.Email)
-	return nil
 }

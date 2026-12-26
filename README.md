@@ -107,6 +107,8 @@ go run . build                      # static site in ./dist
 | `build` | write the static site to `dist/` |
 | `migrate` | apply migrations (also runs on every start) |
 | `user add EMAIL` | create an admin user; the password is read from stdin |
+| `user passwd EMAIL` | change a user's password, read from stdin, and end all their sessions; their API keys keep working until revoked in the admin |
+| `user remove EMAIL` | delete a user with all their sessions and API keys |
 | `mcp` | serve the content to an AI agent over MCP (stdio): read entries, save drafts; publishing stays with editors. `serve` offers the same at `/mcp` for agents with an API key from the admin, such as a Claude connector (see [docs/mcp.md](docs/mcp.md)) |
 
 **Theme development:** `serve --dev` reads the theme from disk (`./theme`, or `BASEPLATE_THEME_DIR`) and renders every page at its real URL from the saved drafts, the start page included. The browser reloads when a theme file changes.
