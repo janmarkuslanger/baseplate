@@ -25,7 +25,7 @@ SQLite is the only supported database. `Config.Store` takes any `storage.Store`,
 
 | A store must | Why |
 |---|---|
-| serialize `Entries.Atomic` transactions, also across processes sharing the database | slug and singleton uniqueness rely on it |
+| serialize `Entries.Atomic` transactions, also across processes sharing the database | slug, URL and singleton uniqueness rely on it |
 | read an entry or a list page (with its count) from one snapshot, even when it takes several queries | a concurrent publish shows up entirely or not at all |
 
 To wrap the default store, embed the `*storage.SQLStore` returned by `sqlite.Open` and override single methods:
