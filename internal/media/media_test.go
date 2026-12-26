@@ -196,3 +196,25 @@ func TestDelete(t *testing.T) {
 		t.Errorf("second Delete: %v", err)
 	}
 }
+
+func TestExists(t *testing.T) {
+	dir := t.TempDir()
+	s := Store{Dir: filepath.Join(dir, "media")}
+	if ok, err := s.Exists("a.png"); ok || err != nil {
+		t.Errorf("no library yet: %v %v", ok, err)
+	}
+	for _, p := range []string{"secret.png", "media/a.png", "media/my photo.png", "media/.upload-1.png", "media/dir.png/x"} {
+		p = filepath.Join(dir, filepath.FromSlash(p))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, want := range map[string]bool{"a.png": true, "my photo.png": true, "b.png": false, "": false, "..": false, "../secret.png": false, ".upload-1.png": false, "dir.png": false} {
+		if ok, err := s.Exists(name); ok != want || err != nil {
+			t.Errorf("%q: %v %v, want %v", name, ok, err, want)
+		}
+	}
+}

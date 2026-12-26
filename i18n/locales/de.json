@@ -283,6 +283,7 @@
   "validation.sameAs": "Profile im Web müssen absolute http(s)-URLs sein, eine pro Zeile.",
   "validation.baseURL": "Basis-URL muss eine absolute http(s)-URL sein, z. B. https://www.example.com",
   "validation.canonical": "Canonical-URL muss mit https://, http:// oder / beginnen",
+  "validation.mediaMissing": "die Datei „{0}“ gibt es in der Medienbibliothek nicht",
   "validation.number": "Zahl erwartet",
   "validation.object": "Objekt erwartet",
   "validation.relation": "ungültige Verknüpfung",

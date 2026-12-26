@@ -167,7 +167,13 @@ func TestDeleteMediaUsedInSettings(t *testing.T) {
 // failingTextReferrers fails every search for uses of a file.
 type failingTextReferrers struct{ storage.Store }
 
-func (failingTextReferrers) TextReferrers(context.Context, string) ([]storage.Referrer, error) {
+func (s failingTextReferrers) Atomic(ctx context.Context, fn func(storage.Entries) error) error {
+	return s.Store.Atomic(ctx, func(st storage.Entries) error { return fn(failingEntries{st}) })
+}
+
+type failingEntries struct{ storage.Entries }
+
+func (failingEntries) TextReferrers(context.Context, string) ([]storage.Referrer, error) {
 	return nil, errors.New("disk on fire")
 }
 

@@ -13,6 +13,7 @@ import (
 	"github.com/janmarkuslanger/baseplate/i18n"
 	"github.com/janmarkuslanger/baseplate/internal/media"
 	"github.com/janmarkuslanger/baseplate/settings"
+	"github.com/janmarkuslanger/baseplate/storage"
 )
 
 // mediaView is the media page's data.
@@ -67,22 +68,29 @@ func (a *Admin) deleteMedia(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, fmt.Errorf("find media file: %w", err))
 		return
 	}
-	refs, err := a.store().TextReferrers(r.Context(), f.URL)
-	if err != nil {
-		a.fail(w, fmt.Errorf("find uses of %s: %w", f.URL, err))
-		return
-	}
-	if len(refs) > 0 {
-		a.renderMedia(w, r, http.StatusConflict, mediaView{InUse: f.Name, UsedIn: a.referrerLinks(r.Context(), refs)})
-		return
-	}
-	err = a.Media.Delete(f.Name)
+	// In one transaction, so no save can add a use between the search and
+	// the delete (entries.Service checks files in its transaction too).
+	var refs []storage.Referrer
+	err = a.store().Atomic(r.Context(), func(st storage.Entries) error {
+		var err error
+		if refs, err = st.TextReferrers(r.Context(), f.URL); err != nil {
+			return fmt.Errorf("find uses of %s: %w", f.URL, err)
+		}
+		if len(refs) > 0 {
+			return nil
+		}
+		return a.Media.Delete(f.Name)
+	})
 	if errors.Is(err, fs.ErrNotExist) { // deleted meanwhile
 		http.NotFound(w, r)
 		return
 	}
 	if err != nil {
 		a.fail(w, fmt.Errorf("delete media file: %w", err))
+		return
+	}
+	if len(refs) > 0 {
+		a.renderMedia(w, r, http.StatusConflict, mediaView{InUse: f.Name, UsedIn: a.referrerLinks(r.Context(), refs)})
 		return
 	}
 	http.Redirect(w, r, "/admin/media?flash=deleted", http.StatusSeeOther)

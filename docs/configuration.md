@@ -25,8 +25,9 @@ Files can be deleted in the media library unless an entry uses them. The check s
 
 - References in theme templates and in tables of plugins are not detected; check them before deleting.
 - The URL is matched as text. A mention counts as a use, a percent-encoded spelling does not.
-- A file picked or uploaded in an editor counts as used once the entry is saved.
+- A file picked or uploaded in an editor counts as used once the entry is saved. If it was deleted before that, the save is refused.
 - The search covers all locales, but the admin edits only the site language: free a file used in another locale through `Services.Entries`.
+- A save (admin, agents, `Services.Entries`) that adds a `/media/` URL of a missing file is refused: as the whole value of a text or in a link or image of rich text. A URL the saved draft already has is let through, so older entries stay editable.
 - The built site keeps a deleted file until the next build.
 - Files copied into `DataDir/media` by hand can only be deleted there if their name has characters other than ASCII letters, digits, `.`, `_` and `-`.
 
