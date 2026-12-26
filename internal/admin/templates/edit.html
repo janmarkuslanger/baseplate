@@ -66,9 +66,7 @@
 {{with $p.UsedIn}}
 <section class="card card--panel">
   <h2>{{t "edit.usedIn"}}</h2>
-  <ul class="used-in">
-    {{range .}}<li><a href="{{.URL}}">{{.Title}}</a> <span class="muted">· {{.Type}} · {{.Field}}</span></li>{{end}}
-  </ul>
+  {{template "used-in" .}}
 </section>
 {{end}}
 {{template "block-templates"}}
