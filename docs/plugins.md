@@ -30,7 +30,7 @@ Customer project: `app.Use(forms.New(), booking.Plugin{})`.
 | `Generator` | extra pages in the build (archives, 404); replace core files like `robots.txt` with `templates/output/<path>` instead — a path written twice fails the build |
 | `Public` | files copied 1:1 to the site root; a path already in use fails the build |
 | `AdminPage`, `AdminTemplates` | admin screens |
-| `PublicRoute` | endpoints on the CMS server |
+| `PublicRoute` | endpoints on the CMS server; limit them per visitor with package `ratelimit` (key: `Services.ClientIP`), hash passwords with package `password` |
 | `Guard` | wraps the served site (static files, `/media/`), not `/admin` or `PublicRoute`s; a static host in front of `dist/` does not run it |
 | `Migration`, `DataMigration` | own tables, content changes after schema changes |
 | `Use` | sub-plugins |

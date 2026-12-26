@@ -21,9 +21,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/janmarkuslanger/baseplate/i18n"
-	"github.com/janmarkuslanger/baseplate/internal/auth"
-	"github.com/janmarkuslanger/baseplate/internal/ratelimit"
+	"github.com/janmarkuslanger/baseplate/password"
 	"github.com/janmarkuslanger/baseplate/plugin"
+	"github.com/janmarkuslanger/baseplate/ratelimit"
 	"github.com/janmarkuslanger/baseplate/storage"
 )
 
@@ -183,7 +183,7 @@ func (p *Plugin) check(r *http.Request, cfg *config, user, pw string) verdict {
 		return denied
 	}
 	// Check the password even if the username is wrong: no timing difference.
-	pwOK := auth.CheckPassword(cfg.hash, pw)
+	pwOK := password.Check(cfg.hash, pw)
 	userOK := subtle.ConstantTimeCompare([]byte(user), []byte(cfg.username)) == 1
 	if !pwOK || !userOK {
 		return denied
@@ -246,7 +246,7 @@ func (p *Plugin) save(r *http.Request, cur *config) (code string, err error) {
 		return errPassword, nil
 	}
 	if pw != "" {
-		hash = auth.HashPassword(pw)
+		hash = password.Hash(pw)
 	}
 	_, err = p.reg.Store.DB().ExecContext(r.Context(), `INSERT INTO access_credentials (id, enabled, username, password_hash)
 		VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled,
