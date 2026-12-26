@@ -24,13 +24,13 @@ Customer project: `app.Use(forms.New(), booking.Plugin{})`.
 | Method | Purpose |
 |---|---|
 | `ContentType`, `Extend` | content types, extra fields on existing types |
-| `Kind` | field kinds (`Storage`, `Normalize`, `AdminTemplate`) |
+| `Kind` | field kinds (`Storage`, `Normalize`, `AdminTemplate`); `Normalize` must return its own results unchanged, a save runs it before and after `entries.BeforeSave` |
 | `Block`, `Templates`, `Funcs` | content elements, frontend templates, template funcs (called concurrently: pages render in parallel) |
 | `AllowBlocks` | restrict a blocks field (also of the core or other plugins) to named blocks |
 | `Generator` | extra pages in the build (archives, 404); replace core files like `robots.txt` with `templates/output/<path>` instead — a path written twice fails the build |
 | `Public` | files copied 1:1 to the site root; a path already in use fails the build |
 | `AdminPage`, `AdminTemplates` | admin screens |
-| `PublicRoute` | endpoints on the CMS server |
+| `PublicRoute` | endpoints on the CMS server; limit them per visitor with package `ratelimit` (key: `Services.ClientIP`), hash passwords with package `password` |
 | `Guard` | wraps the served site (static files, `/media/`), not `/admin` or `PublicRoute`s; a static host in front of `dist/` does not run it |
 | `Migration`, `DataMigration` | own tables, content changes after schema changes |
 | `Use` | sub-plugins |
@@ -87,7 +87,7 @@ func (p Plugin) book(w http.ResponseWriter, r *http.Request) {
 
 | Hook | Kind | Payload | Error |
 |---|---|---|---|
-| `entries.BeforeSave` | action | `*entries.Event` (Entry, Type, UserID); may change `Entry.Data` | aborts the save, shown to the editor |
+| `entries.BeforeSave` | action | `*entries.Event` (Entry, Type, UserID); may change `Entry.Data`, `slug` included. The data is validated again after the hooks, and `Entry.Slug` is set from it (a change to `Entry.Slug` itself is lost) | aborts the save, shown to the editor; if the changed data is invalid, the save fails with the errors of its fields, which are also logged |
 | `entries.AfterSave` | action | `*entries.Event` | logged |
 | `entries.PublishedChanged` | action | `*entries.Event`; after a publish, an unpublish or the delete of a published entry (drives `BASEPLATE_BUILD_ON_PUBLISH`) | logged |
 | `plugin.BuildAfter` | action | `*plugin.BuildEvent` (DistDir, Pages) | logged |
@@ -115,4 +115,4 @@ Core catalogs: `i18n/locales/<lang>.json`. `tests/i18n_test.go` fails if a used 
 | callbacks take `ctx` + one struct | fields can be added later |
 | definitions/options are structs | same |
 | interfaces only where the core implements them (`AdminUI`, `Site`) or minimal (`Plugin`) | new methods don't break plugins |
-| custom storage adapters embed `storage.SQLStore` | new `Store` methods don't break them |
+| stores wrapping the default one embed `*storage.SQLStore` | new `Store` methods don't break them; views from `Atomic` and `RunOnce` bypass their overrides ([custom store](configuration.md#custom-store)) |

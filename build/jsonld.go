@@ -65,15 +65,11 @@ func (s *site) breadcrumbs(p *render.Page) map[string]any {
 	if p.Type.Name != fields.PageType || p.URL == "/" {
 		return nil
 	}
-	byID := make(map[int64]render.Link, len(p.Nav))
-	for _, l := range p.Nav {
-		byID[l.ID] = l
-	}
 	var chain []render.Link
 	seen := map[int64]bool{}
 	for id := p.Entry.ID; id != 0 && !seen[id]; {
 		seen[id] = true
-		l, ok := byID[id]
+		l, ok := s.links[id]
 		if !ok {
 			break
 		}

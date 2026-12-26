@@ -35,15 +35,14 @@ func (e *ReferencedError) Error() string {
 	return fmt.Sprintf("storage: %s #%d is referenced by %d relation(s)", e.Type, e.ID, len(e.Referrers))
 }
 
-// Dialect identifies the SQL flavour of a store. baseplate ships SQLite; an
-// adapter for another database adds its own value (see ARCHITECTURE.md,
-// "Databases").
+// Dialect identifies the SQL flavour of a store. SQLite is the only one
+// baseplate supports (see ARCHITECTURE.md, "Databases").
 type Dialect string
 
 const SQLite Dialect = "sqlite"
 
-// Migration is a named schema change. SQL holds one script per dialect;
-// a store runs the script matching its own dialect.
+// Migration is a named schema change. SQL holds the script per dialect;
+// a store runs the one of its own dialect, SQLite.
 type Migration struct {
 	Name string
 	SQL  map[Dialect]string
@@ -142,8 +141,8 @@ type Session struct {
 	ExpiresAt time.Time
 }
 
-// Store is implemented by every storage adapter (SQLStore). Consumers that
-// need only part of it should depend on the smaller interfaces.
+// Store is everything baseplate persists, implemented by SQLStore. Consumers
+// that need only part of it should depend on the smaller interfaces.
 type Store interface {
 	Tables
 	Entries
@@ -215,7 +214,7 @@ type Entries interface {
 	// to it, committed if fn returns nil. Atomic calls must be serialized
 	// (also across processes sharing the database): what fn reads stays
 	// true until its writes are committed. entries.Service relies on this
-	// for slug and singleton uniqueness. fn must use only the given view.
+	// for slug, URL and singleton uniqueness. fn must use only the given view.
 	Atomic(ctx context.Context, fn func(Entries) error) error
 }
 
@@ -225,6 +224,13 @@ type Users interface {
 	GetUser(ctx context.Context, id int64) (*User, error)
 	GetUserByEmail(ctx context.Context, email string) (*User, error)
 	CountUsers(ctx context.Context) (int, error)
+	// SetPassword replaces the password hash of the user and deletes all
+	// their sessions, in one transaction; API keys stay. ErrNotFound if
+	// there is no user with id.
+	SetPassword(ctx context.Context, id int64, hash string) error
+	// DeleteUser removes the user, their sessions and their API keys, in
+	// one transaction. ErrNotFound if there is no user with id.
+	DeleteUser(ctx context.Context, id int64) error
 }
 
 // Sessions stores admin sessions.

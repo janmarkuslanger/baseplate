@@ -34,7 +34,7 @@ func TestCheckRevision(t *testing.T) {
 		t.Errorf("draft after the refused save: %v rev %d", d.Data["title"], d.Revision)
 	}
 
-	// Without the check the last save wins, as in the admin.
+	// Without the check the last save wins.
 	if _, err := svc.Save(ctx, entries.Save{Type: "page", ID: id, Data: map[string]any{"title": "Last", "slug": "team"}}); err != nil {
 		t.Fatal(err)
 	}

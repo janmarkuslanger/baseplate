@@ -74,8 +74,15 @@ CREATE TABLE api_keys (
 	},
 }
 
-// SQLStore implements Store on top of database/sql. Adapters only open
-// the connection and pick the dialect; queries are shared.
+// SQLStore implements Store on SQLite through database/sql; package
+// storage/sqlite opens the connections.
+//
+// A store wrapping it (Config.Store) embeds *SQLStore and overrides single
+// methods; methods added to Store later are then promoted instead of
+// breaking the build. The overrides apply to calls on the wrapper only: the
+// views Atomic and RunOnce hand out are plain SQLStores. entries.Service
+// saves and deletes on such a view, so a wrapper that must see those calls
+// also overrides Atomic (and RunOnce) and wraps the view it passes on.
 type SQLStore struct {
 	db *sql.DB
 	// rdb serves reads outside transactions (see WithReader); nil: db.
@@ -88,7 +95,9 @@ type SQLStore struct {
 	q Querier
 }
 
-// NewSQLStore wraps an open connection; adapters call it with their dialect.
+// NewSQLStore wraps an open connection. SQLite is the only supported
+// dialect; Migrate and UseSchema refuse any other. Prefer sqlite.Open, which
+// also sets up the locking and the read pool Store relies on.
 func NewSQLStore(db *sql.DB, d Dialect) *SQLStore {
 	return &SQLStore{db: db, dialect: d, now: time.Now}
 }
@@ -121,6 +130,9 @@ func (s *SQLStore) Close() error {
 }
 
 func (s *SQLStore) Migrate(ctx context.Context, ms []Migration) error {
+	if err := s.checkDialect(); err != nil {
+		return err
+	}
 	if _, err := s.conn().ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (name VARCHAR(255) PRIMARY KEY, applied_at BIGINT NOT NULL)`); err != nil {
 		return fmt.Errorf("create schema_migrations: %w", err)
 	}
@@ -189,47 +201,6 @@ func splitStatements(script string) []string {
 		}
 	}
 	return out
-}
-
-// --- users ---
-
-func (s *SQLStore) CreateUser(ctx context.Context, u *User) error {
-	u.CreatedAt = s.now()
-	res, err := s.conn().ExecContext(ctx, `INSERT INTO users (email, name, password_hash, created_at) VALUES (?, ?, ?, ?)`,
-		strings.ToLower(u.Email), u.Name, u.PasswordHash, u.CreatedAt.Unix())
-	if err != nil {
-		return err
-	}
-	u.ID, err = res.LastInsertId()
-	return err
-}
-
-func (s *SQLStore) GetUser(ctx context.Context, id int64) (*User, error) {
-	return scanUser(s.reader().QueryRowContext(ctx, `SELECT id, email, name, password_hash, created_at FROM users WHERE id = ?`, id))
-}
-
-func (s *SQLStore) GetUserByEmail(ctx context.Context, email string) (*User, error) {
-	return scanUser(s.reader().QueryRowContext(ctx, `SELECT id, email, name, password_hash, created_at FROM users WHERE email = ?`, strings.ToLower(email)))
-}
-
-func (s *SQLStore) CountUsers(ctx context.Context) (int, error) {
-	var n int
-	err := s.reader().QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&n)
-	return n, err
-}
-
-func scanUser(r scanner) (*User, error) {
-	var u User
-	var created int64
-	err := r.Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &created)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	u.CreatedAt = time.Unix(created, 0)
-	return &u, nil
 }
 
 // --- sessions ---

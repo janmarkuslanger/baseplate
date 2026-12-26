@@ -97,6 +97,7 @@
       tab: '',
       dirty: false,
       submitting: false,
+      saving: false,
       dragList: null,
       dragIndex: -1,
 
@@ -106,11 +107,14 @@
         this.errors = JSON.parse(ds.errors || 'null') || {};
         this.blocks = JSON.parse(ds.blocks || '{}');
         this.labels = JSON.parse(ds.labels || '{}');
+        this.dirty = 'unsaved' in ds;
         this.$nextTick(() => {
           const firstErr = this.$root.querySelector('.tabs__tab.has-error');
           if (firstErr) firstErr.click();
           this.$watch('data', () => { this.dirty = true; });
         });
+        // Back in the browser may show this page as it was left.
+        window.addEventListener('pageshow', () => { this.submitting = this.saving = false; });
         window.addEventListener('beforeunload', (e) => {
           if (this.dirty && !this.submitting) e.preventDefault();
         });
@@ -130,6 +134,12 @@
       serialize() {
         this.submitting = true;
         this.$refs.data.value = JSON.stringify(this.data);
+        // A second click would save on the same revision again and be
+        // refused as a conflict with the first. Disable the buttons after
+        // the browser has read the form, which skips disabled ones, and
+        // for a while only: a stopped request leaves the page usable.
+        setTimeout(() => { this.saving = true; });
+        setTimeout(() => { this.saving = false; }, 10000);
       },
 
       newBlock(name) { return clone(this.blocks[name]); },

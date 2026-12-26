@@ -10,7 +10,6 @@
 package baseplate
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -19,10 +18,8 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
-	netmail "net/mail"
 	"os"
 	"os/signal"
-	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -83,7 +80,8 @@ type Config struct {
 	// counts. Only set it behind exactly one proxy that sets or appends the
 	// header. Default: off.
 	TrustedProxyHeader string
-	// Store overrides the storage adapter. Default: SQLite in DataDir.
+	// Store replaces or wraps the default store, SQLite in DataDir
+	// (requirements: docs/configuration.md, "Custom store").
 	Store storage.Store
 	// Mailer overrides the mailer built from SMTP.
 	Mailer mail.Mailer
@@ -201,7 +199,14 @@ commands:
                    live from drafts and reloads them on theme changes
   build            build the static site into the dist directory
   migrate          apply database migrations
+  backup DIR       copy the database and the media library to DIR, also while
+                   the server runs; applies no migrations
   user add EMAIL   create an admin user (password is read from stdin)
+  user passwd EMAIL
+                   change a user's password (read from stdin) and log the
+                   user out everywhere; API keys keep working
+  user remove EMAIL
+                   delete a user with all sessions and API keys
   mcp              serve the content to an AI agent over MCP on stdin and
                    stdout; it reads entries and saves drafts, never publishes
                    (serve offers the same at /mcp for agents with an API key)
@@ -220,6 +225,9 @@ func (a *App) Run(ctx context.Context, args []string, stdin io.Reader, stdout io
 		if err := fs.Parse(args[1:]); err != nil {
 			return err
 		}
+	}
+	if args[0] == "backup" { // before Setup, which migrates the database
+		return a.backupCmd(ctx, args[1:], stdout)
 	}
 	if err := a.Setup(ctx); err != nil {
 		return err
@@ -269,7 +277,7 @@ func (a *App) Setup(ctx context.Context) (err error) {
 	}
 	st := c.Store
 	if st == nil {
-		st, err = sqlite.Open(filepath.Join(c.DataDir, "baseplate.db"))
+		st, err = sqlite.Open(filepath.Join(c.DataDir, dbFile))
 		if err != nil {
 			return fmt.Errorf("open database: %w", err)
 		}
@@ -296,7 +304,7 @@ func (a *App) Setup(ctx context.Context) (err error) {
 	if c.TrustedProxyHeader != "" {
 		clientIP = plugin.ProxyIP(c.TrustedProxyHeader)
 	}
-	mediaStore := media.Store{Dir: filepath.Join(c.DataDir, "media")}
+	mediaStore := media.Store{Dir: filepath.Join(c.DataDir, mediaName)}
 	reg := plugin.NewRegistry(plugin.Services{Store: st, Mailer: mailer, Logger: c.Logger, ClientIP: clientIP, Media: mediaStore})
 	if err := reg.Use(fields.Core{}); err != nil {
 		return err
@@ -371,72 +379,6 @@ func (a *App) mcpCaller(r *http.Request) (mcp.Caller, bool, error) {
 	return mcp.Caller{UserID: u.ID, ReadOnly: k.Scope != auth.ScopeWrite}, true, nil
 }
 
-// devSite serves the site of `serve --dev`: pages render on request from the
-// saved drafts with the theme on disk, and the theme's assets/ and public/
-// come straight from the theme. Everything else falls back to the build in
-// DistDir.
-func (a *App) devSite(dist http.Handler) http.Handler {
-	// Files of the theme, looked up by URL path: "assets/..." keeps its
-	// prefix, "public/..." maps to the site root.
-	type source struct {
-		fsys fs.FS
-		h    http.Handler
-		trim string
-	}
-	var sources []source
-	if a.Builder.Theme != nil {
-		if sub, err := fs.Sub(a.Builder.Theme, "assets"); err == nil {
-			sources = append(sources, source{sub, http.StripPrefix("/assets/", fileserver.New(sub)), "assets/"})
-		}
-		if sub, err := fs.Sub(a.Builder.Theme, "public"); err == nil {
-			sources = append(sources, source{sub, fileserver.New(sub), ""})
-		}
-	}
-	// themeFile reports the source holding the file at URL path p.
-	themeFile := func(p string) (http.Handler, bool) {
-		name := strings.TrimPrefix(path.Clean(p), "/")
-		for _, src := range sources {
-			rel, ok := strings.CutPrefix(name, src.trim)
-			if !ok || rel == "" {
-				continue
-			}
-			if fi, err := fs.Stat(src.fsys, rel); err == nil && !fi.IsDir() {
-				return src.h, true
-			}
-		}
-		return nil, false
-	}
-	// The reload script polls an endpoint that only exists for a theme read
-	// from disk.
-	inject := func(html []byte) []byte { return html }
-	if a.themeDir != "" {
-		inject = devreload.Inject
-	}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			dist.ServeHTTP(w, r)
-			return
-		}
-		if h, ok := themeFile(r.URL.Path); ok {
-			h.ServeHTTP(w, r)
-			return
-		}
-		html, err := a.Builder.PreviewPath(r.Context(), r.URL.Path)
-		switch {
-		case errors.Is(err, build.ErrPageNotFound):
-			dist.ServeHTTP(w, r)
-		case err != nil:
-			a.cfg.Logger.Error("dev page", "path", r.URL.Path, "err", err)
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-		default:
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.Header().Set("Cache-Control", "no-store")
-			w.Header().Set("X-Robots-Tag", "noindex")
-			w.Write(inject(html))
-		}
-	})
-}
-
 func securityHeaders(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -476,34 +418,4 @@ func (a *App) serve(ctx context.Context) error {
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdown)
-}
-
-func (a *App) userCmd(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	fsys := flag.NewFlagSet("user add", flag.ContinueOnError)
-	name := fsys.String("name", "", "display name")
-	if len(args) < 1 || args[0] != "add" {
-		return errors.New("usage: user add [-name NAME] EMAIL")
-	}
-	if err := fsys.Parse(args[1:]); err != nil {
-		return err
-	}
-	email := fsys.Arg(0)
-	if addr, err := netmail.ParseAddress(email); err != nil || addr.Address != email {
-		return fmt.Errorf("invalid e-mail address %q – usage: user add [-name NAME] EMAIL", email)
-	}
-	fmt.Fprint(stdout, "password (min. 10 characters): ")
-	pw, err := bufio.NewReader(stdin).ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
-		return err
-	}
-	pw = strings.TrimRight(pw, "\r\n")
-	if len([]rune(pw)) < 10 {
-		return errors.New("password must have at least 10 characters")
-	}
-	u := &storage.User{Email: email, Name: *name, PasswordHash: auth.HashPassword(pw)}
-	if err := a.Registry.Store.CreateUser(ctx, u); err != nil {
-		return fmt.Errorf("create user: %w", err)
-	}
-	fmt.Fprintf(stdout, "\nuser %s created\n", u.Email)
-	return nil
 }

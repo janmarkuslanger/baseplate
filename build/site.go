@@ -52,6 +52,9 @@ type site struct {
 	out string
 	cfg settings.Settings
 	res *resolver // set by collect
+	// links are the navigation links of all pages by entry ID, set by
+	// collect: breadcrumbs looks up the parents of every page.
+	links map[int64]render.Link
 	// overlay is an entry shown in place of its published version (a
 	// previewed draft); nil in a build.
 	overlay *storage.Entry
@@ -245,6 +248,10 @@ func (s *site) collect() ([]*render.Page, error) {
 	}
 	slices.SortFunc(nav, func(a, b render.Link) int { return cmp.Compare(a.URL, b.URL) })
 	slices.SortFunc(pages, func(a, b *render.Page) int { return cmp.Compare(a.URL, b.URL) })
+	s.links = make(map[int64]render.Link, len(nav))
+	for _, l := range nav {
+		s.links[l.ID] = l
+	}
 	for _, p := range pages {
 		p.Nav = nav
 	}

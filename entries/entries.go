@@ -1,6 +1,6 @@
 // Package entries is the application service for writing content. It owns
 // the rules of a save (validation, singletons, publishing, slug
-// uniqueness, hooks) so the admin, plugins and data migrations behave the
+// and URL uniqueness, hooks) so the admin, plugins and data migrations behave the
 // same. HTTP handlers only parse input, call the service and render.
 //
 // Saves edit the draft; publishing copies it to the published version the
@@ -29,9 +29,10 @@ type Event struct {
 
 var (
 	// BeforeSave runs after validation, before the entry is stored. Plugins
-	// may change Entry.Data. An error aborts the save and is shown to the
-	// editor.
-	BeforeSave = hook.NewAction[*Event]("entry.beforeSave", "after validation, before an entry is stored; error aborts the save")
+	// may change Entry.Data; it is validated again afterwards and the slug is
+	// read from it, so a change to Entry.Slug itself is lost. An error aborts
+	// the save and is shown to the editor.
+	BeforeSave = hook.NewAction[*Event]("entry.beforeSave", "after validation, before an entry is stored; changed data is validated again; error aborts the save")
 	// AfterSave runs after an entry was stored. Errors are logged.
 	AfterSave = hook.NewAction[*Event]("entry.afterSave", "after an entry was stored; errors are logged")
 	// PublishedChanged runs after published content changed: a publish, an
@@ -89,9 +90,9 @@ var ErrNotFound = errors.New("entries: not found")
 var ErrConflict = errors.New("entries: the draft was saved in the meantime")
 
 // Save validates and stores the draft of an entry and, with Publish,
-// publishes it. Validation, slug conflicts, hook refusals and invalid
-// relations are returned as content.Errors (path "_" for errors not tied
-// to a field); other errors are internal.
+// publishes it. Validation, slug and URL conflicts, parent cycles, hook
+// refusals and invalid relations are returned as content.Errors (path "_"
+// for errors not tied to a field); other errors are internal.
 func (s *Service) Save(ctx context.Context, in Save) (*Result, error) {
 	t, ok := s.Schema.Type(in.Type)
 	if !ok {
@@ -103,24 +104,23 @@ func (s *Service) Save(ctx context.Context, in Save) (*Result, error) {
 	}
 
 	clean, err := s.Schema.Validate(t.Fields, in.Data)
-	errs, isValidation := errors.AsType[content.Errors](err)
-	if err != nil && !isValidation {
+	if err != nil {
 		return nil, err
 	}
-	if len(errs) > 0 {
-		return nil, errs
-	}
-
-	if t.Singleton {
-		e.Slug = t.Name
-	} else {
-		e.Slug, _ = clean["slug"].(string)
-	}
-	e.Data = clean
+	setData(t, e, clean)
 	ev := &Event{Entry: e, Type: t, UserID: in.UserID}
 	if err := BeforeSave.Run(ctx, s.Hooks, ev); err != nil {
 		return nil, content.Errors{"_": err}
 	}
+	// Hooks may have changed the data, the slug included.
+	if clean, err = s.Schema.Validate(t.Fields, e.Data); err != nil {
+		// The input was valid, so this is for the developer of the hook.
+		if s.Logger != nil {
+			s.Logger.Error("entry hook left invalid data", "type", t.Name, "err", err)
+		}
+		return nil, err
+	}
+	setData(t, e, clean)
 	// The uniqueness checks and the writes share one transaction, so
 	// concurrent saves cannot both pass the check. Hooks run before it:
 	// they may use the store, which the transaction holds.
@@ -147,6 +147,11 @@ func (s *Service) Save(ctx context.Context, in Save) (*Result, error) {
 		}
 		for _, v := range versions {
 			if err := checkSlug(ctx, st, t, e, v); err != nil {
+				return err
+			}
+		}
+		if in.Publish {
+			if err := checkURLs(ctx, st, s.Schema, t, e); err != nil {
 				return err
 			}
 		}
@@ -186,23 +191,31 @@ func (s *Service) Save(ctx context.Context, in Save) (*Result, error) {
 }
 
 // Unpublish removes the published version of an entry; the draft stays.
-// changed reports whether it was published.
+// changed reports whether it was published. An entry whose slug is part of
+// the URLs of published children is not unpublished; the error is a
+// content.Errors.
 func (s *Service) Unpublish(ctx context.Context, typ string, id int64, locale string) (changed bool, err error) {
 	t, ok := s.Schema.Type(typ)
 	if !ok {
 		return false, ErrNotFound
 	}
-	e, err := s.Store.GetEntry(ctx, typ, id, locale, storage.Draft)
-	if errors.Is(err, storage.ErrNotFound) {
-		return false, ErrNotFound
-	}
-	if err != nil {
-		return false, err
-	}
-	if !e.Published() {
-		return false, nil
-	}
-	if err := s.Store.Unpublish(ctx, typ, id, locale); err != nil {
+	var e *storage.Entry
+	// One transaction, so no child is published between check and write.
+	err = s.Store.Atomic(ctx, func(st storage.Entries) error {
+		var err error
+		e, err = st.GetEntry(ctx, typ, id, locale, storage.Draft)
+		if errors.Is(err, storage.ErrNotFound) {
+			return ErrNotFound
+		}
+		if err != nil || !e.Published() {
+			return err
+		}
+		if err := checkUnpublish(ctx, st, t, id, locale); err != nil {
+			return err
+		}
+		return st.Unpublish(ctx, typ, id, locale)
+	})
+	if err != nil || !e.Published() {
 		return false, err
 	}
 	e.PublishedAt = time.Time{}
@@ -252,6 +265,17 @@ func (s *Service) Delete(ctx context.Context, typ string, id int64) (changed boo
 	t, _ := s.Schema.Type(typ)
 	s.publishedChanged(ctx, &Event{Entry: pub, Type: t})
 	return true, nil
+}
+
+// setData gives e validated data and the slug that belongs to it: the slug
+// field, or the type name for a singleton.
+func setData(t *content.Type, e *storage.Entry, clean map[string]any) {
+	e.Data = clean
+	if t.Singleton {
+		e.Slug = t.Name
+		return
+	}
+	e.Slug, _ = clean["slug"].(string)
 }
 
 // load returns the draft to update, or a new one. An ID without a draft in

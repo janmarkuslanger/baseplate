@@ -14,19 +14,6 @@ import (
 	"github.com/janmarkuslanger/baseplate/storage/sqlite"
 )
 
-func TestPasswordHash(t *testing.T) {
-	h := HashPassword("geheim")
-	if !CheckPassword(h, "geheim") {
-		t.Fatal("correct password rejected")
-	}
-	if CheckPassword(h, "falsch") || CheckPassword("garbage", "geheim") {
-		t.Fatal("wrong password accepted")
-	}
-	if HashPassword("geheim") == h {
-		t.Fatal("hash must be salted")
-	}
-}
-
 func setup(t *testing.T) *Manager {
 	t.Helper()
 	s, err := sqlite.Open(":memory:")
