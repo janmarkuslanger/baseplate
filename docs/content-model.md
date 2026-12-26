@@ -34,6 +34,12 @@ content.Field{Name: "categories", Label: "Categories", Kind: fields.Relation,
 - Relations point at the entry (its ID is shared by all versions and locales); the build resolves them to published targets only
 - Databases of baseplate v0.3 and older are refused on start: their entry tables have no versions
 
+## Locales
+
+- Storage and `entries.Service` can hold several locales per entry: each locale has its own draft and published version under the same entry ID (`Save.Locale`, `Entries.Locales`); `""` is the site language
+- The admin, the build and MCP use the site language only: content saved in another locale is neither shown nor editable there, and no page is built from it
+- Deleting an entry removes all its locales
+
 ## Schema changes
 
 | Change | How |
