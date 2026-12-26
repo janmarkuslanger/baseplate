@@ -127,7 +127,7 @@ func (s Store) Save(r io.Reader, filename string) (string, error) {
 	if err := os.MkdirAll(s.Dir, 0o755); err != nil {
 		return "", err
 	}
-	tmp, err := os.CreateTemp(s.Dir, ".upload-*")
+	tmp, err := os.CreateTemp(s.Dir, tempPrefix+"*")
 	if err != nil {
 		return "", err
 	}

@@ -42,7 +42,7 @@ Public API = every package outside `internal/`. Each package's contract is its p
 | `settings` | typed site settings | `Settings`, `Load` |
 | `fields` | built-in kinds, core blocks, page/settings types | `Core`, `CoreBlocks`, kind names, `RoutableFields` |
 | `storage` | persistence port + SQL implementation | `Store`, `Entry`, `EntryTable`, `Column` |
-| `storage/sqlite` | SQLite adapter | `Open` |
+| `storage/sqlite` | SQLite adapter | `Open`, `Backup` |
 | `render` | theme data contract and rendering | `Page`, `Ref`, `Meta` |
 | `build` | static site build, draft preview | `Builder.Build`, `Builder.Preview` |
 | `mail` | outgoing mail | `Mailer`, `SMTP`, `LogMailer` |
