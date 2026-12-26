@@ -212,7 +212,7 @@ func TestExists(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for name, want := range map[string]bool{"a.png": true, "my photo.png": true, "b.png": false, "": false, "..": false, "../secret.png": false, ".upload-1.png": false, "dir.png": false} {
+	for name, want := range map[string]bool{"a.png": true, "my photo.png": true, "b.png": false, "": false, "..": false, "../secret.png": false, ".upload-1.png": false, "dir.png": false, "a\x00.png": false, strings.Repeat("a", 300) + ".png": false} {
 		if ok, err := s.Exists(name); ok != want || err != nil {
 			t.Errorf("%q: %v %v, want %v", name, ok, err, want)
 		}

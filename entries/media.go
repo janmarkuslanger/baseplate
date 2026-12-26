@@ -6,21 +6,24 @@ import (
 	"fmt"
 	"html"
 	"net/url"
-	"path"
 	"regexp"
 	"strconv"
-	"strings"
 
 	"github.com/janmarkuslanger/baseplate/content"
 	"github.com/janmarkuslanger/baseplate/i18n"
 	"github.com/janmarkuslanger/baseplate/storage"
 )
 
-const mediaPrefix = "/media/"
-
-// mediaAttr finds media files in rich text (sanitized, so attributes are
-// double-quoted).
-var mediaAttr = regexp.MustCompile(`(?:src|href)="(` + mediaPrefix + `[^"]+)"`)
+var (
+	// mediaURL matches a text that is the URL of a media file, not one that
+	// only starts like it. A page may live below /media/ too, but its path
+	// has more segments or no extension.
+	mediaURL = regexp.MustCompile(`^/media/([^\s/?#]+\.[A-Za-z0-9]+)(?:[?#]\S*)?$`)
+	// mediaLink finds links in rich text. It is sanitized: links have no
+	// other attribute, and a "<" in the text is escaped, so a mention of
+	// such a link does not match.
+	mediaLink = regexp.MustCompile(`<a href="(/media/[^"]+)">`)
+)
 
 // checkMedia refuses data that refers to a file missing in the media
 // library. A reference the stored draft already has is let through:
@@ -73,8 +76,8 @@ func (s *Service) checkMedia(ctx context.Context, st storage.Entries, e *storage
 }
 
 // eachMedia calls fn for every media file that v, validated entry data or a
-// part of it, refers to: a text that is a media URL, or a link or image in
-// rich text. field is the path content.Errors uses.
+// part of it, refers to: a text that is a media URL, or a link in rich
+// text. field is the path content.Errors uses.
 func eachMedia(field string, v any, fn func(field, name string)) {
 	sub := func(key string) string {
 		if field == "" {
@@ -96,7 +99,7 @@ func eachMedia(field string, v any, fn func(field, name string)) {
 			fn(field, name)
 			return
 		}
-		for _, m := range mediaAttr.FindAllStringSubmatch(v, -1) {
+		for _, m := range mediaLink.FindAllStringSubmatch(v, -1) {
 			if name := mediaName(html.UnescapeString(m[1])); name != "" {
 				fn(field, name)
 			}
@@ -104,22 +107,15 @@ func eachMedia(field string, v any, fn func(field, name string)) {
 	}
 }
 
-// mediaName returns the name of the file the URL u points at, "" if it is
-// not one of the media library: a page may live below /media/ too, but its
-// path has more segments or no extension.
+// mediaName returns the name of the media file the URL u points at, "" if
+// it is not the URL of one.
 func mediaName(u string) string {
-	name, ok := strings.CutPrefix(u, mediaPrefix)
-	if !ok {
+	m := mediaURL.FindStringSubmatch(u)
+	if m == nil {
 		return ""
 	}
-	if i := strings.IndexAny(name, "?#"); i >= 0 {
-		name = name[:i]
+	if name, err := url.PathUnescape(m[1]); err == nil {
+		return name
 	}
-	if dec, err := url.PathUnescape(name); err == nil {
-		name = dec
-	}
-	if strings.ContainsAny(name, "/\n") || path.Ext(name) == "" {
-		return ""
-	}
-	return name
+	return m[1]
 }
