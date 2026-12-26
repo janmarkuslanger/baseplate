@@ -115,4 +115,4 @@ Core catalogs: `i18n/locales/<lang>.json`. `tests/i18n_test.go` fails if a used 
 | callbacks take `ctx` + one struct | fields can be added later |
 | definitions/options are structs | same |
 | interfaces only where the core implements them (`AdminUI`, `Site`) or minimal (`Plugin`) | new methods don't break plugins |
-| custom storage adapters embed `storage.SQLStore` | new `Store` methods don't break them |
+| stores wrapping the default one embed `*storage.SQLStore` | new `Store` methods don't break them; views from `Atomic` and `RunOnce` bypass their overrides ([custom store](configuration.md#custom-store)) |

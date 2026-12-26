@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -20,6 +21,9 @@ type Querier interface {
 }
 
 func (s *SQLStore) UseSchema(ctx context.Context, sc *content.Schema) error {
+	if err := s.checkDialect(); err != nil {
+		return err
+	}
 	l, err := planLayout(sc)
 	if err != nil {
 		return err
@@ -28,6 +32,14 @@ func (s *SQLStore) UseSchema(ctx context.Context, sc *content.Schema) error {
 		return err
 	}
 	s.layout = l
+	return nil
+}
+
+// checkDialect refuses dialects baseplate has no SQL for.
+func (s *SQLStore) checkDialect() error {
+	if _, ok := dialects[s.dialect]; !ok {
+		return fmt.Errorf("storage: unsupported dialect %q, baseplate supports %q only", s.dialect, SQLite)
+	}
 	return nil
 }
 
@@ -80,7 +92,7 @@ func (s *SQLStore) tx(ctx context.Context, fn func(q Querier) error) error {
 // read runs fn on a view of the store whose queries share one transaction,
 // so a read spanning several statements sees a single snapshot instead of
 // writes committed between them; inside Atomic it joins the surrounding
-// transaction. The transaction is begun read-only, which the SQLite adapter
+// transaction. The transaction is begun read-only, which the SQLite driver
 // begins DEFERRED despite _txlock=immediate: it takes no write lock, and in
 // WAL mode it neither blocks writers nor waits for them. It runs on the
 // reader pool (WithReader), so it does not queue behind a write
@@ -103,7 +115,7 @@ func (s *SQLStore) read(ctx context.Context, fn func(v *SQLStore) error) error {
 }
 
 // Atomic runs fn in one transaction on a view of the store bound to it.
-// The SQLite adapter begins transactions IMMEDIATE, so writers queue up
+// sqlite.Open makes transactions begin IMMEDIATE, so writers queue up
 // before their first read, across connections and processes.
 func (s *SQLStore) Atomic(ctx context.Context, fn func(Entries) error) error {
 	return s.inView(ctx, func(v *SQLStore, _ Querier) error { return fn(v) })

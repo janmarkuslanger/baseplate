@@ -74,8 +74,15 @@ CREATE TABLE api_keys (
 	},
 }
 
-// SQLStore implements Store on top of database/sql. Adapters only open
-// the connection and pick the dialect; queries are shared.
+// SQLStore implements Store on SQLite through database/sql; package
+// storage/sqlite opens the connections.
+//
+// A store wrapping it (Config.Store) embeds *SQLStore and overrides single
+// methods; methods added to Store later are then promoted instead of
+// breaking the build. The overrides apply to calls on the wrapper only: the
+// views Atomic and RunOnce hand out are plain SQLStores. entries.Service
+// saves and deletes on such a view, so a wrapper that must see those calls
+// also overrides Atomic (and RunOnce) and wraps the view it passes on.
 type SQLStore struct {
 	db *sql.DB
 	// rdb serves reads outside transactions (see WithReader); nil: db.
@@ -88,7 +95,9 @@ type SQLStore struct {
 	q Querier
 }
 
-// NewSQLStore wraps an open connection; adapters call it with their dialect.
+// NewSQLStore wraps an open connection. SQLite is the only supported
+// dialect; Migrate and UseSchema refuse any other. Prefer sqlite.Open, which
+// also sets up the locking and the read pool Store relies on.
 func NewSQLStore(db *sql.DB, d Dialect) *SQLStore {
 	return &SQLStore{db: db, dialect: d, now: time.Now}
 }
@@ -121,6 +130,9 @@ func (s *SQLStore) Close() error {
 }
 
 func (s *SQLStore) Migrate(ctx context.Context, ms []Migration) error {
+	if err := s.checkDialect(); err != nil {
+		return err
+	}
 	if _, err := s.conn().ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (name VARCHAR(255) PRIMARY KEY, applied_at BIGINT NOT NULL)`); err != nil {
 		return fmt.Errorf("create schema_migrations: %w", err)
 	}

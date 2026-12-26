@@ -35,15 +35,14 @@ func (e *ReferencedError) Error() string {
 	return fmt.Sprintf("storage: %s #%d is referenced by %d relation(s)", e.Type, e.ID, len(e.Referrers))
 }
 
-// Dialect identifies the SQL flavour of a store. baseplate ships SQLite; an
-// adapter for another database adds its own value (see ARCHITECTURE.md,
-// "Databases").
+// Dialect identifies the SQL flavour of a store. SQLite is the only one
+// baseplate supports (see ARCHITECTURE.md, "Databases").
 type Dialect string
 
 const SQLite Dialect = "sqlite"
 
-// Migration is a named schema change. SQL holds one script per dialect;
-// a store runs the script matching its own dialect.
+// Migration is a named schema change. SQL holds the script per dialect;
+// a store runs the one of its own dialect, SQLite.
 type Migration struct {
 	Name string
 	SQL  map[Dialect]string
@@ -141,8 +140,8 @@ type Session struct {
 	ExpiresAt time.Time
 }
 
-// Store is implemented by every storage adapter (SQLStore). Consumers that
-// need only part of it should depend on the smaller interfaces.
+// Store is everything baseplate persists, implemented by SQLStore. Consumers
+// that need only part of it should depend on the smaller interfaces.
 type Store interface {
 	Tables
 	Entries
