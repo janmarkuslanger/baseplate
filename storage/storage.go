@@ -218,6 +218,13 @@ type Users interface {
 	GetUser(ctx context.Context, id int64) (*User, error)
 	GetUserByEmail(ctx context.Context, email string) (*User, error)
 	CountUsers(ctx context.Context) (int, error)
+	// SetPassword replaces the password hash of the user and deletes all
+	// their sessions, in one transaction; API keys stay. ErrNotFound if
+	// there is no user with id.
+	SetPassword(ctx context.Context, id int64, hash string) error
+	// DeleteUser removes the user, their sessions and their API keys, in
+	// one transaction. ErrNotFound if there is no user with id.
+	DeleteUser(ctx context.Context, id int64) error
 }
 
 // Sessions stores admin sessions.

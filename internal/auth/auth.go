@@ -150,6 +150,16 @@ func (m *Manager) Login(ctx context.Context, key, email, pw string) (*storage.Se
 	if err := m.Store.CreateSession(ctx, &s); err != nil {
 		return nil, err
 	}
+	// A password change or removal of the user during the check above has
+	// already deleted the user's sessions, but not this one. Its token is
+	// not handed out then; the row is purged when it expires.
+	cur, err := m.Store.GetUser(ctx, u.ID)
+	if errors.Is(err, storage.ErrNotFound) || err == nil && cur.PasswordHash != u.PasswordHash {
+		return nil, ErrInvalidLogin
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get user %d: %w", u.ID, err)
+	}
 	s.Token = tok
 	return &s, nil
 }
