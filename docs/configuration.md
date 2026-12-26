@@ -15,9 +15,23 @@
 | `BASEPLATE_ADMIN_LOCALE` | `de` | admin language (catalogs in [`i18n/locales`](../i18n/locales)) |
 | `BASEPLATE_TRUSTED_PROXY_HEADER` | off | e.g. `X-Forwarded-For`; client IP for rate limits, taken from the last address in the header. Only set it behind exactly one proxy that sets or appends the header |
 
-`Config.Store` and `Config.Mailer` replace the default SQLite storage and SMTP mailer. A replacement store must serialize `Entries.Atomic` transactions (also across processes); slug and singleton uniqueness rely on it.
+`Config.Store` and `Config.Mailer` replace the default SQLite store ([requirements](#custom-store)) and SMTP mailer.
 
 The media library takes images (jpg, png, gif, webp, avif), PDFs and videos (mp4, webm). Upload limits are set in the admin under **Settings → Medien**: 20 MB for images and PDFs and 100 MB for videos unless set, at most 1024 MB each; like all settings they apply once published. An upload may take as long as its limit needs at 256 KB/s (at least 5 minutes), beyond the server's read and write timeouts. A proxy in front of baseplate needs a matching body size limit and timeout (nginx: `client_max_body_size`). Plugins saving through `Services.Media` get the default limits.
+
+## Custom store
+
+SQLite is the only supported database. `Config.Store` takes any `storage.Store`, e.g. to wrap the default one with logging or caching; baseplate then opens no database itself (media stays in `BASEPLATE_DATA_DIR`). `App.Close`, also called when a command ends, closes the store; if `App.Setup` fails, closing it is up to you.
+
+| A store must | Why |
+|---|---|
+| serialize `Entries.Atomic` transactions, also across processes sharing the database | slug and singleton uniqueness rely on it |
+| read an entry or a list page (with its count) from one snapshot, even when it takes several queries | a concurrent publish shows up entirely or not at all |
+
+To wrap the default store, embed the `*storage.SQLStore` returned by `sqlite.Open` and override single methods:
+
+- methods added to `storage.Store` later are promoted from the embedded store, so they do not break the build; they also bypass the wrapper until it overrides them
+- overrides apply to calls on the wrapper only. `Atomic` and `RunOnce` hand out plain `SQLStore` views bound to the transaction, and `Services.Entries` saves, publishes and deletes on such a view: to intercept those calls, override `Atomic` (and `RunOnce` for data migrations) as well and wrap the view passed to the callback
 
 ## Commands
 

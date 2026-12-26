@@ -59,12 +59,13 @@ Public API = every package outside `internal/`. Each package's contract is its p
 
 ## Databases
 
-baseplate ships SQLite only. The rest of the system depends on the
-`storage.Store` interface, so MySQL, Postgres or another database can be
-added later as an adapter; plugins with their own tables then add SQL for
-that database. An adapter must serialize `Entries.Atomic` transactions
-(also across processes), since slug and singleton uniqueness rely on it,
-and read an entry or a list page from one snapshot, even when it takes
-several queries.
+baseplate supports SQLite only. The schema sync and the shared queries are
+written for it, and `Store.Migrate` and `Store.UseSchema` refuse any other
+`storage.Dialect` before touching the database. Migrations, also those of
+plugins with their own tables, carry SQL for `storage.SQLite`.
+
+The rest of the system depends on the `storage.Store` interface, so
+`Config.Store` can wrap or replace the store. Requirements:
+[`docs/configuration.md`](../docs/configuration.md#custom-store).
 
 Details: [`docs/internals.md`](../docs/internals.md), plugin API: [`docs/plugins.md`](../docs/plugins.md)
