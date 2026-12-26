@@ -208,7 +208,7 @@ type Entries interface {
 	// to it, committed if fn returns nil. Atomic calls must be serialized
 	// (also across processes sharing the database): what fn reads stays
 	// true until its writes are committed. entries.Service relies on this
-	// for slug and singleton uniqueness. fn must use only the given view.
+	// for slug, URL and singleton uniqueness. fn must use only the given view.
 	Atomic(ctx context.Context, fn func(Entries) error) error
 }
 

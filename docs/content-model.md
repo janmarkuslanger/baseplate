@@ -9,7 +9,14 @@
 | `"/{slug}/"` | `/<slug>/` |
 | `"/{parents}/{slug}/"` (core `page`) | `/about-us/team/`; needs a field `parent` relating to the type itself |
 
-In every pattern an entry's own slug `index` is empty (`/news/index/` becomes `/news/`); as a parent in `{parents}` it stays, so a child of the home page gets `/index/team/`. Patterns are checked on start; duplicate URLs fail the build.
+In every pattern an entry's own slug `index` is empty (`/news/index/` becomes `/news/`); as a parent in `{parents}` it stays, so a child of the home page gets `/index/team/`. Patterns are checked on start.
+
+`entries.Service` keeps the published URLs buildable, in the admin as for plugins and data migrations:
+
+- Publishing is refused if the parents form a cycle, or if a published entry of any type already has the URL. A new slug or parent moves the published entries below, so their URLs are checked as well
+- Unpublishing is refused while published children have the entry in their URL (`{parents}`): unpublish them first, or publish them under another parent. A URL never changes because of an unpublish
+- A child of an unpublished parent can be published; the unpublished parent and everything above it are left out of its URL until the parent is published
+- Drafts are not checked for this, only for a slug a sibling uses. Direct `Store` calls (`Publish`, `Unpublish`, SQL in a data migration) bypass these rules; the build then fails on a duplicate URL or a cycle
 
 ## Relations
 
@@ -26,7 +33,7 @@ content.Field{Name: "categories", Label: "Categories", Kind: fields.Relation,
 ## Drafts and publishing
 
 - Every entry has a draft; saving changes only the draft, so a published entry can be edited without touching the site
-- Publishing copies the draft to the published version, which the build, templates (`entries`), navigations and forms read; unpublishing removes it and keeps the draft
+- Publishing copies the draft to the published version, which the build, templates (`entries`), navigations and forms read; unpublishing removes it and keeps the draft (see [URLs](#urls) for when either is refused)
 - The preview (routable types) shows the saved draft rendered with the theme, among the published versions of all other entries (`build.Builder.Preview`); nothing is written to `dist/`. Links and assets on the preview point at the built site
 - Singletons such as the settings work the same: saved settings apply once published
 - Plugins write through `Services.Entries` (`Save` with `Publish`, `Unpublish`, `Delete`); `entries.PublishedChanged` fires on publish, unpublish and the delete of a published entry

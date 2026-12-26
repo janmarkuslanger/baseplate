@@ -80,7 +80,8 @@ plugins/* ─▶ public packages only
 - generated root files (`robots.txt`, sitemap, `llms.txt`, `.md` variants) are templates (`render/outputs`), replaceable per path; every path is written once (files are created with `O_EXCL`, so a second write — also a case variant on case-insensitive file systems, or a copied asset or media file — is a conflict)
 - pages render in parallel, one worker per CPU (plugin template functions must be safe for concurrent use); on failure the first failing page in URL order is reported; outputs, generators and public files follow one after another
 - template lists (`entries`) read the entries the build loaded once per type
-- URLs come from `Type.Path` (`build.EntryURL`); used by build, sitemap, relations, llms.txt, admin list
+- URLs come from `Type.Path` (`entries.URL`; `build.EntryURL` forwards to it); used by publish checks, build, sitemap, relations, llms.txt, admin list
+- URL checks run in the `Store.Atomic` transaction of `entries.Service`, before its writes (a nested `Atomic` joins the outer transaction, so a refusal there rolls nothing back): publish computes the URL of the entry and, if its published slug or parent changes, of its published descendants (`Referrers`), and compares each with the published entries whose slug can lead to that URL (`ListQuery.Slug`, per routable type), so the cost does not grow with the number of entries (a type whose slug field is not required or not of kind `slug` is compared as a whole); unpublish looks for published children. All within one locale. `build` checks duplicates and cycles again, for content written past the service
 
 ## Extension points
 

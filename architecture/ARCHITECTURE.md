@@ -38,7 +38,7 @@ Public API = every package outside `internal/`. Each package's contract is its p
 | `plugin` | extension API | `Plugin`, `Registry`, `Services` |
 | `hook` | typed extension points | `NewAction`, `NewFilter`, `NewList` |
 | `content` | schema, validation, data conventions | `Type`, `Field`, `Kind`, `Block`, `Schema`, `Errors`, `RefID` |
-| `entries` | save drafts, publish, unpublish and delete content with rules and hooks | `Service.Save`, `Service.Unpublish`, `Service.Delete`, `BeforeSave`, `AfterSave`, `PublishedChanged` |
+| `entries` | save drafts, publish, unpublish and delete content with rules and hooks | `Service.Save`, `Service.Unpublish`, `Service.Delete`, `URL`, `BeforeSave`, `AfterSave`, `PublishedChanged` |
 | `settings` | typed site settings | `Settings`, `Load` |
 | `fields` | built-in kinds, core blocks, page/settings types | `Core`, `CoreBlocks`, kind names, `RoutableFields` |
 | `storage` | persistence port + SQL implementation | `Store`, `Entry`, `EntryTable`, `Column` |
@@ -63,7 +63,7 @@ baseplate ships SQLite only. The rest of the system depends on the
 `storage.Store` interface, so MySQL, Postgres or another database can be
 added later as an adapter; plugins with their own tables then add SQL for
 that database. An adapter must serialize `Entries.Atomic` transactions
-(also across processes), since slug and singleton uniqueness rely on it,
+(also across processes), since slug, URL and singleton uniqueness rely on it,
 and read an entry or a list page from one snapshot, even when it takes
 several queries.
 

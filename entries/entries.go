@@ -1,6 +1,6 @@
 // Package entries is the application service for writing content. It owns
 // the rules of a save (validation, singletons, publishing, slug
-// uniqueness, hooks) so the admin, plugins and data migrations behave the
+// and URL uniqueness, hooks) so the admin, plugins and data migrations behave the
 // same. HTTP handlers only parse input, call the service and render.
 //
 // Saves edit the draft; publishing copies it to the published version the
@@ -89,9 +89,9 @@ var ErrNotFound = errors.New("entries: not found")
 var ErrConflict = errors.New("entries: the draft was saved in the meantime")
 
 // Save validates and stores the draft of an entry and, with Publish,
-// publishes it. Validation, slug conflicts, hook refusals and invalid
-// relations are returned as content.Errors (path "_" for errors not tied
-// to a field); other errors are internal.
+// publishes it. Validation, slug and URL conflicts, parent cycles, hook
+// refusals and invalid relations are returned as content.Errors (path "_"
+// for errors not tied to a field); other errors are internal.
 func (s *Service) Save(ctx context.Context, in Save) (*Result, error) {
 	t, ok := s.Schema.Type(in.Type)
 	if !ok {
@@ -150,6 +150,11 @@ func (s *Service) Save(ctx context.Context, in Save) (*Result, error) {
 				return err
 			}
 		}
+		if in.Publish {
+			if err := checkURLs(ctx, st, s.Schema, t, e); err != nil {
+				return err
+			}
+		}
 		if err := st.SaveDraft(ctx, e); err != nil {
 			return err
 		}
@@ -186,23 +191,31 @@ func (s *Service) Save(ctx context.Context, in Save) (*Result, error) {
 }
 
 // Unpublish removes the published version of an entry; the draft stays.
-// changed reports whether it was published.
+// changed reports whether it was published. An entry whose slug is part of
+// the URLs of published children is not unpublished; the error is a
+// content.Errors.
 func (s *Service) Unpublish(ctx context.Context, typ string, id int64, locale string) (changed bool, err error) {
 	t, ok := s.Schema.Type(typ)
 	if !ok {
 		return false, ErrNotFound
 	}
-	e, err := s.Store.GetEntry(ctx, typ, id, locale, storage.Draft)
-	if errors.Is(err, storage.ErrNotFound) {
-		return false, ErrNotFound
-	}
-	if err != nil {
-		return false, err
-	}
-	if !e.Published() {
-		return false, nil
-	}
-	if err := s.Store.Unpublish(ctx, typ, id, locale); err != nil {
+	var e *storage.Entry
+	// One transaction, so no child is published between check and write.
+	err = s.Store.Atomic(ctx, func(st storage.Entries) error {
+		var err error
+		e, err = st.GetEntry(ctx, typ, id, locale, storage.Draft)
+		if errors.Is(err, storage.ErrNotFound) {
+			return ErrNotFound
+		}
+		if err != nil || !e.Published() {
+			return err
+		}
+		if err := checkUnpublish(ctx, st, t, id, locale); err != nil {
+			return err
+		}
+		return st.Unpublish(ctx, typ, id, locale)
+	})
+	if err != nil || !e.Published() {
 		return false, err
 	}
 	e.PublishedAt = time.Time{}

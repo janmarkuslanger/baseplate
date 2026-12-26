@@ -327,6 +327,16 @@ func (a *Admin) unpublish(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if errs, ok := errors.AsType[content.Errors](err); ok {
+		// Published children need it: show the editor with the reason.
+		e, gerr := a.store().GetEntry(r.Context(), t.Name, id, "", storage.Draft)
+		if gerr != nil {
+			a.fail(w, gerr)
+			return
+		}
+		a.renderEdit(w, r, http.StatusConflict, t, e, e.Data, errs)
+		return
+	}
 	if err != nil {
 		a.fail(w, err)
 		return
