@@ -12,7 +12,8 @@ import (
 	"github.com/janmarkuslanger/baseplate/storage"
 )
 
-// Open opens (or creates) the database file at path. Use ":memory:" for tests.
+// Open opens (or creates) the database file at path, which is taken as it is
+// and not as a URI. Use ":memory:" for tests.
 //
 // A file database gets one write connection and a pool of read-only
 // connections (storage.SQLStore.WithReader): in WAL mode readers see every
@@ -24,7 +25,7 @@ func Open(path string) (*storage.SQLStore, error) {
 	// _txlock=immediate takes the write lock when a transaction begins, so
 	// a check and the write depending on it (Store.Atomic) are serialized
 	// across processes, and no transaction fails upgrading a read lock.
-	dsn := fmt.Sprintf("file:%s?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate", path)
+	dsn := fmt.Sprintf("file:%s?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate", uriPath(path))
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
@@ -59,7 +60,7 @@ func Open(path string) (*storage.SQLStore, error) {
 
 // readerDSN opens path for the read pool.
 func readerDSN(path string) string {
-	return fmt.Sprintf("file:%s?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=query_only(1)", path)
+	return fmt.Sprintf("file:%s?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=query_only(1)", uriPath(path))
 }
 
 // readConns is the size of the read pool of a file database: one per CPU,
