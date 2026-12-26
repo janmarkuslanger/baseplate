@@ -54,47 +54,61 @@ func (s *SQLStore) referrers(ctx context.Context, q Querier, typ string, id int6
 		if !s.declaresRelation(r.table, r.field) {
 			continue
 		}
-		table, ownerID, nested := r.table, r.id, false
-		// Walk up from components to the owning entry.
-		for depth := 0; ; depth++ {
-			if t, ok := s.layout.tables[table]; ok && t.Entry {
-				break
-			}
-			if depth > 100 {
-				return nil, fmt.Errorf("storage: component chain too deep at %s #%d", table, ownerID)
-			}
-			if err := q.QueryRowContext(ctx, `SELECT owner_table, owner_id FROM components WHERE component_table = ? AND component_id = ?`, table, ownerID).Scan(&table, &ownerID); err != nil {
-				if errors.Is(err, sql.ErrNoRows) {
-					table = ""
-					break
-				}
-				return nil, err
-			}
-			nested = true
-		}
-		t, ok := s.layout.tables[table]
-		if !ok {
+		o, err := s.owningDocument(ctx, q, r.table, r.id)
+		if errors.Is(err, ErrNotFound) {
 			continue
 		}
-		// Both versions of a referrer count once, as their document.
-		var doc int64
-		if err := q.QueryRowContext(ctx, `SELECT document_id FROM `+table+` WHERE id = ?`, ownerID).Scan(&doc); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				continue
-			}
+		if err != nil {
 			return nil, err
 		}
-		if t.Type == typ && doc == id {
+		// Both versions of a referrer count once, as their document.
+		if o.typ == typ && o.doc == id {
 			continue
 		}
-		key := ref{table, doc, r.field}
+		key := ref{entryTable(o.typ), o.doc, r.field}
 		if seen[key] {
 			continue
 		}
 		seen[key] = true
-		out = append(out, Referrer{Type: t.Type, ID: doc, Field: r.field, Nested: nested, Block: blockOf(r.table)})
+		out = append(out, Referrer{Type: o.typ, ID: o.doc, Field: r.field, Nested: r.table != entryTable(o.typ), Block: blockOf(r.table)})
 	}
 	return out, nil
+}
+
+// owner is the document a row belongs to. declared is false if a component
+// link on the way up is not described by the current schema (see ownsLink):
+// the row is then kept data that the editor does not show.
+type owner struct {
+	typ      string
+	doc      int64
+	declared bool
+}
+
+// owningDocument walks up from an entry or component row to the document
+// owning it; ErrNotFound if no entry does.
+func (s *SQLStore) owningDocument(ctx context.Context, q Querier, table string, id int64) (owner, error) {
+	declared := true
+	for depth := 0; ; depth++ {
+		if t, ok := s.layout.tables[table]; ok && t.Entry {
+			o := owner{typ: t.Type, declared: declared}
+			err := q.QueryRowContext(ctx, `SELECT document_id FROM `+table+` WHERE id = ?`, id).Scan(&o.doc)
+			if errors.Is(err, sql.ErrNoRows) {
+				err = ErrNotFound
+			}
+			return o, err
+		}
+		if depth > 100 {
+			return owner{}, fmt.Errorf("storage: component chain too deep at %s #%d", table, id)
+		}
+		l := link{table: table, compID: id}
+		if err := q.QueryRowContext(ctx, `SELECT owner_table, owner_id, field FROM components WHERE component_table = ? AND component_id = ?`, table, id).Scan(&table, &id, &l.field); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				err = ErrNotFound
+			}
+			return owner{}, err
+		}
+		declared = declared && s.ownsLink(table, l)
+	}
 }
 
 // declaresRelation reports whether field is a relation field of table in

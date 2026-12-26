@@ -123,14 +123,12 @@ type editPage struct {
 	UsedIn   []usedIn
 }
 
-// relationLabel names the relation field of a referrer: its label, or
+// referrerLabel names the field of a referrer: its label, or
 // "<block> › <field>" when the field sits inside a block.
-func (a *Admin) relationLabel(rt *content.Type, ref storage.Referrer) string {
+func (a *Admin) referrerLabel(rt *content.Type, ref storage.Referrer) string {
 	label := func(fs []content.Field) string {
-		for _, f := range fs {
-			if f.Name == ref.Field {
-				return a.t(cmp.Or(f.Label, f.Name))
-			}
+		if f, ok := findField(fs, ref.Field); ok {
+			return a.t(cmp.Or(f.Label, f.Name))
 		}
 		return ref.Field
 	}
@@ -139,10 +137,35 @@ func (a *Admin) relationLabel(rt *content.Type, ref storage.Referrer) string {
 			return a.t(b.Label) + " › " + label(b.Fields)
 		}
 	}
+	if ref.Nested {
+		// In a group or list; a field of the type may have the same name.
+		var nested []content.Field
+		for _, f := range rt.Fields {
+			nested = append(nested, f.Fields...)
+		}
+		return label(nested)
+	}
 	return label(rt.Fields)
 }
 
-// usedIn is an entry whose relation points at the edited entry.
+// findField returns the field called name, looking into groups and lists
+// after the fields themselves.
+func findField(fs []content.Field, name string) (content.Field, bool) {
+	for _, f := range fs {
+		if f.Name == name {
+			return f, true
+		}
+	}
+	for _, f := range fs {
+		if sub, ok := findField(f.Fields, name); ok {
+			return sub, true
+		}
+	}
+	return content.Field{}, false
+}
+
+// usedIn is an entry that uses the edited entry or a media file. URL is
+// empty if the admin cannot open it.
 type usedIn struct {
 	Type, Title, Field, URL string
 	Nested                  bool
@@ -157,16 +180,28 @@ func (a *Admin) usedIn(r *http.Request, t *content.Type, e *storage.Entry) []use
 		a.Logger.Error("referrers", "err", err)
 		return nil
 	}
+	return a.referrerLinks(r.Context(), refs)
+}
+
+// referrerLinks describes referrers for display, with links to their
+// editors.
+func (a *Admin) referrerLinks(ctx context.Context, refs []storage.Referrer) []usedIn {
 	out := make([]usedIn, 0, len(refs))
 	for _, ref := range refs {
 		rt, ok := a.Reg.Schema.Type(ref.Type)
 		if !ok {
 			continue
 		}
-		u := usedIn{Type: a.t(rt.Label), Field: ref.Field, URL: fmt.Sprintf("/admin/c/%s/%d", rt.Name, ref.ID), Nested: ref.Nested}
-		u.Field = a.relationLabel(rt, ref)
-		if src, err := a.store().GetEntry(r.Context(), rt.Name, ref.ID, "", storage.Draft); err == nil {
+		u := usedIn{Type: a.t(rt.Label), Title: a.t("entry.untitled"), Field: a.referrerLabel(rt, ref), URL: fmt.Sprintf("/admin/c/%s/%d", rt.Name, ref.ID), Nested: ref.Nested}
+		if rt.Singleton {
+			u.Title, u.URL = u.Type, "/admin/c/"+rt.Name
+		} else if src, err := a.store().GetEntry(ctx, rt.Name, ref.ID, "", storage.Draft); err == nil {
 			u.Title = fmt.Sprint(a.orDash(src.Data[rt.Title()]))
+		} else if errors.Is(err, storage.ErrNotFound) {
+			// Only in other locales, which the admin does not edit.
+			u.Title, u.URL = fmt.Sprintf("#%d", ref.ID), ""
+		} else {
+			a.Logger.Error("referrer title", "type", rt.Name, "id", ref.ID, "err", err)
 		}
 		out = append(out, u)
 	}

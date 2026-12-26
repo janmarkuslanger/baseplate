@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"strings"
 	"time"
@@ -20,9 +21,19 @@ type mediaView struct {
 	// SizeMB and VideoMB are the upload limits of images and PDFs, and of
 	// videos.
 	SizeMB, VideoMB int64
+	// InUse is the file whose deletion was refused, UsedIn the entries
+	// using it.
+	InUse  string
+	UsedIn []usedIn
 }
 
 func (a *Admin) mediaPage(w http.ResponseWriter, r *http.Request) {
+	a.renderMedia(w, r, http.StatusOK, mediaView{})
+}
+
+// renderMedia answers with the media page; it fills in the files and limits
+// of page.
+func (a *Admin) renderMedia(w http.ResponseWriter, r *http.Request, status int, page mediaView) {
 	st, err := a.mediaStore(r.Context())
 	if err != nil {
 		a.fail(w, err)
@@ -36,10 +47,45 @@ func (a *Admin) mediaPage(w http.ResponseWriter, r *http.Request) {
 	var flash string
 	if k := i18n.Key(r.URL.Query().Get("error")); uploadErrors[k] {
 		flash = a.uploadText(st, k)
+	} else if r.URL.Query().Get("flash") == "deleted" {
+		flash = a.t("media.deleted")
 	}
 	size, video := st.Limits()
-	page := mediaView{Files: files, SizeMB: size >> 20, VideoMB: video >> 20}
-	a.render(w, r, http.StatusOK, a.pages["media"], view{Title: a.t("nav.media"), Active: "media", Flash: flash, Page: page})
+	page.Files, page.SizeMB, page.VideoMB = files, size>>20, video>>20
+	a.render(w, r, status, a.pages["media"], view{Title: a.t("nav.media"), Active: "media", Flash: flash, Page: page})
+}
+
+// deleteMedia removes a file from the library unless an entry uses it. The
+// built site keeps its copy until the next build.
+func (a *Admin) deleteMedia(w http.ResponseWriter, r *http.Request) {
+	f, err := a.Media.Find(r.PathValue("name"))
+	if errors.Is(err, fs.ErrNotExist) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		a.fail(w, fmt.Errorf("find media file: %w", err))
+		return
+	}
+	refs, err := a.store().TextReferrers(r.Context(), f.URL)
+	if err != nil {
+		a.fail(w, fmt.Errorf("find uses of %s: %w", f.URL, err))
+		return
+	}
+	if len(refs) > 0 {
+		a.renderMedia(w, r, http.StatusConflict, mediaView{InUse: f.Name, UsedIn: a.referrerLinks(r.Context(), refs)})
+		return
+	}
+	err = a.Media.Delete(f.Name)
+	if errors.Is(err, fs.ErrNotExist) { // deleted meanwhile
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		a.fail(w, fmt.Errorf("delete media file: %w", err))
+		return
+	}
+	http.Redirect(w, r, "/admin/media?flash=deleted", http.StatusSeeOther)
 }
 
 // mediaStore returns the media library with the upload limits of the

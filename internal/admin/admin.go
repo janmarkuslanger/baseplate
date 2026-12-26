@@ -177,6 +177,7 @@ func (a *Admin) Mount(mux *http.ServeMux) {
 	authed.HandleFunc("GET /admin/media", a.mediaPage)
 	authed.HandleFunc("GET /admin/media.json", a.mediaJSON)
 	authed.HandleFunc("POST /admin/media", a.upload)
+	authed.HandleFunc("POST /admin/media/{name}/delete", a.deleteMedia)
 	authed.HandleFunc("POST /admin/build", a.build)
 	authed.HandleFunc("GET /admin/keys", a.keysPage)
 	authed.HandleFunc("POST /admin/keys", a.createKey)
