@@ -32,8 +32,8 @@ come from the page passed in (its `.Nav`).
 ## Forms on a static site
 
 Static pages post to the CMS server (`POST /api/forms/{id}`). Set
-**Settings → CMS-Server-URL** to the server's public URL. Submissions are
-stored (admin: *Anfragen*) and sent to the form's recipient. Spam protection
+the server URL in the settings (field `serverURL`) to its public URL. Submissions are
+stored (listed in the admin) and sent to the form's recipient. Spam protection
 comes from a honeypot field and a per-IP rate limit (per /64 for IPv6).
 
 ## Password protection
@@ -42,7 +42,7 @@ comes from a honeypot field and a per-IP rate limit (per /64 for IPv6).
 
 ## Structured data (JSON-LD)
 
-The core puts `WebSite` and the organization on the home page and a `BreadcrumbList` on pages, from the settings (**Einstellungen → Organisation**: logo, type, profile URLs). Plugins add or refine nodes with the `render.jsonld` filter (see [plugins](plugins.md#core-hooks)).
+The core puts `WebSite` and the organization on the home page and a `BreadcrumbList` on pages, from the settings (organization: logo, type, profile URLs). Plugins add or refine nodes with the `render.jsonld` filter (see [plugins](plugins.md#core-hooks)).
 
 ## Local business
 

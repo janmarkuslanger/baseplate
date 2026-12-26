@@ -19,7 +19,7 @@ Admin logins are limited in a window of 15 minutes, in memory: 10 failed attempt
 
 `Config.Store` and `Config.Mailer` replace the default SQLite store ([requirements](#custom-store)) and SMTP mailer.
 
-The media library takes images (jpg, png, gif, webp, avif), PDFs and videos (mp4, webm). Upload limits are set in the admin under **Settings → Medien**: 20 MB for images and PDFs and 100 MB for videos unless set, at most 1024 MB each; like all settings they apply once published. An upload may take as long as its limit needs at 256 KB/s (at least 5 minutes), beyond the server's read and write timeouts. A proxy in front of baseplate needs a matching body size limit and timeout (nginx: `client_max_body_size`). Plugins saving through `Services.Media` get the default limits.
+The media library takes images (jpg, png, gif, webp, avif), PDFs and videos (mp4, webm). Upload limits are set in the settings (fields `mediaMaxMB` and `mediaMaxVideoMB`): 20 MB for images and PDFs and 100 MB for videos unless set, at most 1024 MB each; like all settings they apply once published. An upload may take as long as its limit needs at 256 KB/s (at least 5 minutes), beyond the server's read and write timeouts. A proxy in front of baseplate needs a matching body size limit and timeout (nginx: `client_max_body_size`). Plugins saving through `Services.Media` get the default limits.
 
 Every upload is public after the next build, also one that only a draft uses or none: the build copies the whole library to `dist/media/`, and the server serves it under `/media/` right after the upload.
 

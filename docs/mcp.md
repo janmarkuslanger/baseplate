@@ -15,7 +15,7 @@ live once an editor publishes it in the admin. Only a development server
 
 ## Connect over HTTPS
 
-1. In the admin, open **KI-Zugänge** and create a key. It is shown once;
+1. In the admin, open the page for agent access and create a key. It is shown once;
    copy it. The page also shows the address to connect to,
    `https://<host>/mcp`.
 2. Add it to the agent:
@@ -36,9 +36,9 @@ computer, so `/mcp` must be reachable from the internet over HTTPS (port
 
 | Key | |
 |---|---|
-| Scopes | **Lesen und Entwürfe speichern** (`write`) or **Nur lesen** (`read`); a read key does not list or run `entries_save`. No key publishes or deletes |
+| Scopes | `write` (read and save drafts) or `read` (read only); a read key does not list or run `entries_save`. No key publishes or deletes |
 | Author | a key acts for the admin who created it: saves carry that user (`entries.Event.UserID`), like saves in the admin |
-| Revoke | **Widerrufen** in the admin; the key stops working with the next request |
+| Revoke | in the admin, on the page the key was created on; the key stops working with the next request |
 | Storage | only a SHA-256 hash of the key is stored; the admin shows its first characters and when it was last used |
 | Header | `Authorization: Bearer <key>`, or the key alone in `Authorization` |
 

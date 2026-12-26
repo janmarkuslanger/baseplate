@@ -28,7 +28,7 @@ Lists of other entries (e.g. in a listing block) come from `entries`:
 
 Published entries only; each result has `.URL` (routable types), `.Data` with relations resolved one level deep. Unknown types, fields or options and invalid values (a non-number limit, a ref that is not an entry ID) fail the build.
 
-Date fields (`fields.Date`, `fields.DateTime`) store Unix seconds. The admin converts input in the site's time zone (**Settings → Zeitzone**, default `Europe/Berlin`); templates format with `date`:
+Date fields (`fields.Date`, `fields.DateTime`) store Unix seconds. The admin converts input in the site's time zone (field `timezone` of the settings, default `Europe/Berlin`); templates format with `date`:
 
 ```html
 <time datetime="{{date .Data.publishedDate "iso"}}">{{date .Data.publishedDate "long"}}</time>   <!-- 1. Mai 2024 -->
@@ -40,7 +40,7 @@ Date fields (`fields.Date`, `fields.DateTime`) store Unix seconds. The admin con
 | `iso`, `isodate` | `2024-05-01T09:30:00+02:00`, `2024-05-01` | same |
 | own | catalog key `date.format.<name>` (Go layout; month and weekday names `January`, `Jan`, `Monday`, `Mon` are translated from the keys `date.month.<1–12>`, `date.month.short.<1–12>`, `date.weekday.<0–6>`, `date.weekday.short.<0–6>`) | |
 
-Language = **Settings → Sprache**; a third argument overrides the zone: `{{date .Data.x "time" "UTC"}}`.
+Language = field `language` of the settings; a third argument overrides the zone: `{{date .Data.x "time" "UTC"}}`.
 
 ```html
 <head>{{template "baseplate/head" .}}</head>   <!-- all SEO / Open Graph / JSON-LD tags -->
