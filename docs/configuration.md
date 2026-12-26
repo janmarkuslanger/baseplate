@@ -26,8 +26,38 @@ The media library takes images (jpg, png, gif, webp, avif), PDFs and videos (mp4
 | `serve` | start the admin and API server, with MCP for AI agents at `/mcp` ([mcp.md](mcp.md)) |
 | `build` | build the static site into the dist directory |
 | `migrate` | apply database migrations (also runs on every start) |
+| `backup DIR` | copy the database and the media library to `DIR`; see [Backup and restore](#backup-and-restore) |
 | `user add EMAIL` | create an admin user; the password is read from stdin |
 | `mcp` | serve the content to an AI agent over MCP on stdin/stdout; reads entries and saves drafts ([mcp.md](mcp.md)) |
+
+## Backup and restore
+
+```sh
+<binary> backup /var/backups/site-2025-01-31
+```
+
+`backup DIR` copies the database (`DIR/baseplate.db`) and the media library (`DIR/media`) of `BASEPLATE_DATA_DIR`. It may run while the server does: the database copy is one consistent state, and saves go on meanwhile. Do not copy `data/` by hand while the server runs; recent changes are in a separate file (`baseplate.db-wal`), so such a copy can be outdated or damaged.
+
+- `DIR` must be missing or empty, and outside the media library and the dist directory, whose files are public. Use a new directory per backup; old ones are not removed.
+- `backup` applies no migrations, so the new binary can also take the backup before an update.
+- If `backup` fails, it exits with an error and removes what it wrote. If it is killed, `DIR` holds a `baseplate.db.partial` instead of `baseplate.db`: delete it.
+- The copy holds password hashes and form submissions. The database copy is readable only by the user running the command; keep it that way when moving it elsewhere.
+- Not included: `dist/` (run `build`), the theme and the environment variables.
+- With `Config.Store` set, `backup` refuses; use the tools of that database.
+
+`DIR` is a complete data directory. To restore, stop the server, move the current data directory away and put a copy of the backup in its place, owned by the user the server runs as:
+
+```sh
+mv data data.old
+cp -Rp /var/backups/site-2025-01-31 data
+```
+
+Then start the server and run `build`. To check a backup without touching the site, start a second server on it, on a copy because the start applies migrations:
+
+```sh
+cp -Rp /var/backups/site-2025-01-31 /tmp/check
+BASEPLATE_DATA_DIR=/tmp/check BASEPLATE_DIST_DIR=/tmp/check-dist BASEPLATE_ADDR=127.0.0.1:8081 <binary> serve
+```
 
 ## Updating
 
@@ -35,4 +65,4 @@ The media library takes images (jpg, png, gif, webp, avif), PDFs and videos (mp4
 go get -u github.com/janmarkuslanger/baseplate
 ```
 
-Database migrations run automatically on the next start.
+Database migrations run automatically on the next start. Take a [backup](#backup-and-restore) first: an older binary may not work with a migrated database.
