@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -71,10 +72,11 @@ func (c *tools) list(ctx context.Context, args json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	parent := c.publishedParent(ctx, t.Name)
 	out := make([]summary, len(list))
 	for i := range list {
-		out[i] = c.summary(t, &list[i], parent)
+		if out[i], err = c.summary(ctx, t, &list[i]); err != nil {
+			return nil, err
+		}
 	}
 	return map[string]any{"total": total, "offset": q.Offset, "entries": out}, nil
 }
@@ -104,21 +106,31 @@ func (c *tools) get(ctx context.Context, args json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return c.entryInfo(ctx, t, e), nil
+	return c.entryInfo(ctx, t, e)
 }
 
-// publishedParent looks up parents like the build does: published only.
-func (c *tools) publishedParent(ctx context.Context, typ string) func(int64) *storage.Entry {
-	return func(id int64) *storage.Entry {
-		e, err := c.reg.Store.GetEntry(ctx, typ, id, "", storage.Published)
+// entryURL looks up parents like the build does: published only. A missing
+// parent ends the chain; any other error is returned.
+func (c *tools) entryURL(ctx context.Context, t *content.Type, e *storage.Entry) (string, error) {
+	var lookupErr error
+	// The only error is a parent cycle; the entry then shows no URL.
+	url, _ := build.EntryURL(t, e, func(id int64) *storage.Entry {
+		p, err := c.reg.Store.GetEntry(ctx, t.Name, id, "", storage.Published)
 		if err != nil {
+			if !errors.Is(err, storage.ErrNotFound) {
+				lookupErr = fmt.Errorf("parent %d of %s %d: %w", id, t.Name, e.ID, err)
+			}
 			return nil
 		}
-		return e
+		return p
+	})
+	if lookupErr != nil {
+		return "", lookupErr
 	}
+	return url, nil
 }
 
-func (c *tools) summary(t *content.Type, e *storage.Entry, parent func(int64) *storage.Entry) summary {
+func (c *tools) summary(ctx context.Context, t *content.Type, e *storage.Entry) (summary, error) {
 	s := summary{ID: e.ID, Published: e.Published(), UnpublishedChanges: e.Changed, UpdatedAt: e.UpdatedAt.UTC()}
 	if v := e.Data[t.Title()]; v != nil {
 		s.Title = fmt.Sprint(v)
@@ -129,15 +141,22 @@ func (c *tools) summary(t *content.Type, e *storage.Entry, parent func(int64) *s
 	}
 	if t.Routable {
 		s.Slug = e.Slug
-		// The only error is a parent cycle; the entry then shows no URL.
-		s.URL, _ = build.EntryURL(t, e, parent)
+		url, err := c.entryURL(ctx, t, e)
+		if err != nil {
+			return summary{}, err
+		}
+		s.URL = url
 	}
-	return s
+	return s, nil
 }
 
-func (c *tools) entryInfo(ctx context.Context, t *content.Type, e *storage.Entry) entryInfo {
+func (c *tools) entryInfo(ctx context.Context, t *content.Type, e *storage.Entry) (entryInfo, error) {
+	s, err := c.summary(ctx, t, e)
+	if err != nil {
+		return entryInfo{}, err
+	}
 	info := entryInfo{
-		Type: t.Name, summary: c.summary(t, e, c.publishedParent(ctx, t.Name)), Version: e.Version, Revision: e.Revision,
+		Type: t.Name, summary: s, Version: e.Version, Revision: e.Revision,
 		CreatedAt: e.CreatedAt.UTC(), AdminPath: fmt.Sprintf("/admin/c/%s/%d", t.Name, e.ID), Data: e.Data,
 	}
 	if t.Singleton {
@@ -146,5 +165,5 @@ func (c *tools) entryInfo(ctx context.Context, t *content.Type, e *storage.Entry
 	if info.Data == nil {
 		info.Data = map[string]any{}
 	}
-	return info
+	return info, nil
 }

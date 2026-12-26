@@ -85,7 +85,13 @@ func (c *tools) save(ctx context.Context, args json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, c.tr(err)
 	}
-	info := c.entryInfo(ctx, t, res.Entry)
+	info, err := c.entryInfo(ctx, t, res.Entry)
+	if err != nil {
+		// The draft is stored: say so with its id, or the agent saves again
+		// and creates a second entry.
+		return nil, fmt.Errorf("the draft was saved as %s %d at revision %d, do not save it again; only reading its URL failed: %w",
+			t.Name, res.Entry.ID, res.Entry.Revision, err)
+	}
 	info.Note = "Saved as draft. The built site is unchanged until an editor publishes the entry in the admin; " +
 		"only a development server (serve --dev) shows drafts right away."
 	return info, nil
