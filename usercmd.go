@@ -10,7 +10,7 @@ import (
 	netmail "net/mail"
 	"strings"
 
-	"github.com/janmarkuslanger/baseplate/internal/auth"
+	"github.com/janmarkuslanger/baseplate/password"
 	"github.com/janmarkuslanger/baseplate/storage"
 )
 
