@@ -46,3 +46,15 @@ func TestConcurrentSaveAndDeleteOfMedia(t *testing.T) {
 		}
 	}
 }
+
+// A file name no file system accepts is an invalid value, not a failure.
+func TestSaveWithImpossibleMediaName(t *testing.T) {
+	_, c := newTestApp(t)
+	c.login()
+	for _, name := range []string{strings.Repeat("a", 300) + ".png", "a%00.png"} {
+		res, _ := c.save("page", "draft", map[string]any{"title": "T", "slug": "t", "seo": map[string]any{"ogImage": "/media/" + name}})
+		if res.StatusCode != http.StatusUnprocessableEntity {
+			t.Errorf("%.20s: %d, want 422", name, res.StatusCode)
+		}
+	}
+}

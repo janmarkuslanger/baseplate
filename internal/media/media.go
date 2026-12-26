@@ -136,9 +136,10 @@ func (s Store) Find(name string) (File, error) {
 }
 
 // Exists reports whether the library has a file called name, including files
-// copied into Dir by hand.
+// copied into Dir by hand. Names no file can have (too long, a NUL byte) are
+// missing, not an error.
 func (s Store) Exists(name string) (bool, error) {
-	if name == "" || strings.HasPrefix(name, ".") || filepath.Base(name) != name {
+	if name == "" || len(name) > 255 || strings.ContainsRune(name, 0) || strings.HasPrefix(name, ".") || filepath.Base(name) != name {
 		return false, nil
 	}
 	info, err := os.Stat(filepath.Join(s.Dir, name))
