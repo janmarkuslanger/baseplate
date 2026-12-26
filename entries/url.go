@@ -226,9 +226,9 @@ func (v *urlView) moved() ([]*storage.Entry, error) {
 	return out, nil
 }
 
-// checkUnpublish refuses to unpublish an entry with published children:
-// without it in {parents} their URLs would change silently, and might be
-// taken.
+// checkUnpublish refuses to unpublish an entry if that changes the URL of a
+// published child: it would move silently, and its new URL might be taken.
+// If no child moves, nothing further below does either.
 func checkUnpublish(ctx context.Context, st storage.Entries, t *content.Type, id int64, locale string) error {
 	if !usesParents(t) {
 		return nil
@@ -237,14 +237,41 @@ func checkUnpublish(ctx context.Context, st storage.Entries, t *content.Type, id
 	if err != nil {
 		return err
 	}
-	if len(children) > 0 {
-		return content.Errors{"_": i18n.M("edit.unpublish.children", len(children))}
+	var lookupErr error
+	parent := func(pid int64) *storage.Entry {
+		p, err := getPublished(ctx, st, t.Name, pid, locale)
+		if err != nil && lookupErr == nil {
+			lookupErr = err
+		}
+		return p
+	}
+	without := func(pid int64) *storage.Entry {
+		if pid == id {
+			return nil
+		}
+		return parent(pid)
+	}
+	moved := 0
+	for _, c := range children {
+		// A child in a parent cycle has no URL yet and would get one.
+		before, berr := URL(t, c, parent)
+		after, aerr := URL(t, c, without)
+		if lookupErr != nil {
+			return lookupErr
+		}
+		if berr != nil || aerr != nil || before != after {
+			moved++
+		}
+	}
+	if moved > 0 {
+		return content.Errors{"_": i18n.M("edit.unpublish.children", moved)}
 	}
 	return nil
 }
 
 // publishedChildren returns the entries whose published version has the
-// given parent. Referrers also counts drafts, hence the second look.
+// given parent. Referrers also counts drafts and relations inside blocks, and
+// reports a document once per field name, hence the second look.
 func publishedChildren(ctx context.Context, st storage.Entries, t *content.Type, id int64, locale string) ([]*storage.Entry, error) {
 	refs, err := st.Referrers(ctx, t.Name, id)
 	if err != nil {
@@ -252,7 +279,7 @@ func publishedChildren(ctx context.Context, st storage.Entries, t *content.Type,
 	}
 	var out []*storage.Entry
 	for _, r := range refs {
-		if r.Type != t.Name || r.Field != "parent" || r.Nested {
+		if r.Type != t.Name || r.Field != "parent" {
 			continue
 		}
 		c, err := getPublished(ctx, st, t.Name, r.ID, locale)
