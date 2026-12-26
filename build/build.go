@@ -9,11 +9,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/janmarkuslanger/baseplate/content"
+	"github.com/janmarkuslanger/baseplate/entries"
 	"github.com/janmarkuslanger/baseplate/i18n"
 	"github.com/janmarkuslanger/baseplate/plugin"
 	"github.com/janmarkuslanger/baseplate/settings"
@@ -121,29 +121,10 @@ func (b *Builder) settings(ctx context.Context) (settings.Settings, error) {
 	return cfg, nil
 }
 
-// EntryURL builds an entry's URL from its type's path pattern. parent
-// returns a published entry of the same type by ID, or nil; an unpublished
-// or missing parent ends the {parents} chain.
+// EntryURL builds an entry's URL; it is entries.URL, which publishing
+// checks with.
 func EntryURL(t *content.Type, e *storage.Entry, parent func(id int64) *storage.Entry) (string, error) {
-	var parents []string
-	if strings.Contains(t.PathPattern(), "{parents}") {
-		seen := map[int64]bool{e.ID: true}
-		for cur := e; ; {
-			pid, _ := content.RefID(cur.Data["parent"])
-			if pid == 0 {
-				break
-			}
-			if seen[pid] {
-				return "", i18n.M("build.parentCycle", str(e.Data[t.Title()]))
-			}
-			seen[pid] = true
-			if cur = parent(pid); cur == nil {
-				break
-			}
-			parents = append([]string{cur.Slug}, parents...)
-		}
-	}
-	return t.URL(e.Slug, parents), nil
+	return entries.URL(t, e, parent)
 }
 
 func str(v any) string { s, _ := v.(string); return s }

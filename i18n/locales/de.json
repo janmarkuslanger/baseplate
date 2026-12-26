@@ -99,6 +99,7 @@
   "edit.serp.desc": "Ohne Meta-Beschreibung wählt die Suchmaschine selbst einen Textausschnitt.",
   "edit.serp.title": "Seitentitel",
   "edit.unpublish": "Zurückziehen",
+  "edit.unpublish.children": "{0} veröffentlichte Unterseite(n) haben diesen Eintrag in ihrer URL (siehe „Verwendet in“). Ziehe sie zuerst zurück oder veröffentliche sie unter einer anderen übergeordneten Seite.",
   "edit.update": "Änderungen veröffentlichen",
   "edit.updated": "zuletzt geändert {0}",
   "edit.usedIn": "Verwendet in",
@@ -267,6 +268,7 @@
   "type.settings": "Einstellungen",
   "type.settings.plural": "Einstellungen",
   "validation.bool": "Ja/Nein erwartet",
+  "validation.childURLTaken": "Die Unterseite „{0}“ bekäme die URL {1}, die „{2}“ bereits hat",
   "validation.date": "ungültiges Datum",
   "validation.email": "ungültige E-Mail-Adresse",
   "validation.image": "ungültiger Bildpfad",
@@ -287,5 +289,6 @@
   "validation.text": "Text erwartet",
   "validation.timezone": "unbekannte Zeitzone, z. B. Europe/Berlin",
   "validation.unknownBlock": "unbekanntes Element „{0}“",
-  "validation.url": "URL muss mit https://, http://, / oder mailto: beginnen"
+  "validation.url": "URL muss mit https://, http://, / oder mailto: beginnen",
+  "validation.urlTaken": "die URL {0} hat bereits „{1}“"
 }
