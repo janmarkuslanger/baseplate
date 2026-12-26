@@ -6,13 +6,16 @@
       data-errors="{{json $p.Errors}}"
       data-blocks="{{json $p.Blocks}}"
       data-labels="{{json $p.Labels}}"
+      {{if $p.Unsaved}}data-unsaved{{end}}
       x-on:submit="serialize()">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <input type="hidden" name="id" value="{{if not $p.IsNew}}{{$p.Entry.ID}}{{end}}">
+  {{/* autocomplete: a reload must not restore the revision of an older draft. */}}
+  <input type="hidden" name="revision" value="{{$p.Entry.Revision}}" autocomplete="off">
   <input type="hidden" name="data" x-ref="data">
   {{/* First submit button = default for Enter (and the Ctrl/Cmd+S target):
        saves the draft; the site changes only on publish. */}}
-  <button type="submit" class="default-submit" tabindex="-1" aria-hidden="true" data-save>{{t "edit.save"}}</button>
+  <button type="submit" class="default-submit" tabindex="-1" aria-hidden="true" data-save x-bind:disabled="saving">{{t "edit.save"}}</button>
 
   <header class="page-head page-head--sticky">
     <div>
@@ -27,8 +30,8 @@
     <div class="actions">
       {{if and $t.Routable (not $p.IsNew)}}<a class="btn btn--ghost" href="/admin/c/{{$t.Name}}/{{$p.Entry.ID}}/preview" target="_blank" rel="noopener" title="{{t "edit.preview.help"}}">{{t "edit.preview"}}</a>{{end}}
       {{if and $p.Entry.Published (not $t.Singleton)}}<button class="btn" type="submit" form="unpublish">{{t "edit.unpublish"}}</button>{{end}}
-      <button class="btn" type="submit">{{t "edit.saveDraft"}}</button>
-      <button class="btn btn--primary" type="submit" name="publish" value="1">{{if $p.Entry.Published}}{{t "edit.update"}}{{else}}{{t "edit.publish"}}{{end}}</button>
+      <button class="btn" type="submit" x-bind:disabled="saving">{{t "edit.saveDraft"}}</button>
+      <button class="btn btn--primary" type="submit" name="publish" value="1" x-bind:disabled="saving">{{if $p.Entry.Published}}{{t "edit.update"}}{{else}}{{t "edit.publish"}}{{end}}</button>
     </div>
   </header>
 
