@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/janmarkuslanger/baseplate/build"
 	"github.com/janmarkuslanger/baseplate/content"
 	"github.com/janmarkuslanger/baseplate/entries"
 	"github.com/janmarkuslanger/baseplate/fields"
@@ -53,20 +52,20 @@ func (a *Admin) list(w http.ResponseWriter, r *http.Request) {
 	case "draft":
 		q.Published = storage.OnlyUnpublished
 	}
-	entries, total, err := a.store().ListEntries(r.Context(), q)
+	list, total, err := a.store().ListEntries(r.Context(), q)
 	if err != nil {
 		a.fail(w, err)
 		return
 	}
-	rows := make([]row, len(entries))
+	rows := make([]row, len(list))
 	var lookupErr error
 	parent := a.publishedParent(r.Context(), t.Name, &lookupErr)
-	for i, e := range entries {
+	for i, e := range list {
 		rows[i] = row{Entry: e, Title: fmt.Sprint(a.orDash(e.Data[t.Title()]))}
 		if t.Routable {
 			// The only error is a parent cycle; the row then shows no URL,
 			// so the list stays usable to fix the cycle.
-			rows[i].URL, _ = build.EntryURL(t, &e, parent)
+			rows[i].URL, _ = entries.URL(t, &e, parent)
 		}
 	}
 	if lookupErr != nil {

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/janmarkuslanger/baseplate/password"
 	"github.com/janmarkuslanger/baseplate/storage"
 	"github.com/janmarkuslanger/baseplate/storage/sqlite"
 )
@@ -22,7 +23,7 @@ func setup(t *testing.T) *Manager {
 	}
 	t.Cleanup(func() { s.Close() })
 	s.Migrate(context.Background(), storage.CoreMigrations)
-	s.CreateUser(context.Background(), &storage.User{Email: "a@b.de", PasswordHash: HashPassword("pw")})
+	s.CreateUser(context.Background(), &storage.User{Email: "a@b.de", PasswordHash: password.Hash("pw")})
 	return &Manager{Store: s}
 }
 

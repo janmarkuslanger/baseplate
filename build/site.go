@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 
 	"github.com/janmarkuslanger/baseplate/content"
+	"github.com/janmarkuslanger/baseplate/entries"
 	"github.com/janmarkuslanger/baseplate/fields"
 	"github.com/janmarkuslanger/baseplate/i18n"
 	"github.com/janmarkuslanger/baseplate/render"
@@ -214,7 +215,7 @@ func (s *site) collect() ([]*render.Page, error) {
 	seen := map[string]string{}
 	var nav []render.Link
 	for _, p := range pages {
-		u, err := EntryURL(p.Type, &p.Entry, func(id int64) *storage.Entry { return byID[refKey{p.Type.Name, id}] })
+		u, err := entries.URL(p.Type, &p.Entry, func(id int64) *storage.Entry { return byID[refKey{p.Type.Name, id}] })
 		if err != nil {
 			return nil, err
 		}

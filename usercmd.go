@@ -115,5 +115,5 @@ func readPassword(stdin io.Reader, stdout io.Writer) (hash string, err error) {
 	if len([]rune(pw)) < minPassword {
 		return "", fmt.Errorf("password must have at least %d characters", minPassword)
 	}
-	return auth.HashPassword(pw), nil
+	return password.Hash(pw), nil
 }

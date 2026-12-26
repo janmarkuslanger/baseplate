@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/janmarkuslanger/baseplate/build"
 	"github.com/janmarkuslanger/baseplate/content"
+	"github.com/janmarkuslanger/baseplate/entries"
 	"github.com/janmarkuslanger/baseplate/storage"
 )
 
@@ -114,7 +114,7 @@ func (c *tools) get(ctx context.Context, args json.RawMessage) (any, error) {
 func (c *tools) entryURL(ctx context.Context, t *content.Type, e *storage.Entry) (string, error) {
 	var lookupErr error
 	// The only error is a parent cycle; the entry then shows no URL.
-	url, _ := build.EntryURL(t, e, func(id int64) *storage.Entry {
+	url, _ := entries.URL(t, e, func(id int64) *storage.Entry {
 		p, err := c.reg.Store.GetEntry(ctx, t.Name, id, "", storage.Published)
 		if err != nil {
 			if !errors.Is(err, storage.ErrNotFound) {

@@ -42,12 +42,6 @@ var (
 	ErrRateLimited  = i18n.Key("login.rateLimited")
 )
 
-// HashPassword is password.Hash.
-func HashPassword(pw string) string { return password.Hash(pw) }
-
-// CheckPassword is password.Check.
-func CheckPassword(encoded, pw string) bool { return password.Check(encoded, pw) }
-
 func token() string { return rand.Text() }
 
 // tokenHash is what the store keeps of a session token, so a leaked
@@ -105,10 +99,10 @@ func (m *Manager) Login(ctx context.Context, key, email, pw string) (*storage.Se
 	}
 	var ok bool
 	if u == nil {
-		m.dummyOnce.Do(func() { m.dummyHash = HashPassword("dummy") })
-		CheckPassword(m.dummyHash, pw)
+		m.dummyOnce.Do(func() { m.dummyHash = password.Hash("dummy") })
+		password.Check(m.dummyHash, pw)
 	} else {
-		ok = CheckPassword(u.PasswordHash, pw)
+		ok = password.Check(u.PasswordHash, pw)
 	}
 	release()
 	if !ok {

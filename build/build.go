@@ -12,12 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/janmarkuslanger/baseplate/content"
-	"github.com/janmarkuslanger/baseplate/entries"
 	"github.com/janmarkuslanger/baseplate/i18n"
 	"github.com/janmarkuslanger/baseplate/plugin"
 	"github.com/janmarkuslanger/baseplate/settings"
-	"github.com/janmarkuslanger/baseplate/storage"
 )
 
 // Builder renders the static site from published content into DistDir.
@@ -119,12 +116,6 @@ func (b *Builder) settings(ctx context.Context) (settings.Settings, error) {
 		return settings.Settings{}, ErrBaseURLInvalid
 	}
 	return cfg, nil
-}
-
-// EntryURL builds an entry's URL; it is entries.URL, which publishing
-// checks with.
-func EntryURL(t *content.Type, e *storage.Entry, parent func(id int64) *storage.Entry) (string, error) {
-	return entries.URL(t, e, parent)
 }
 
 func str(v any) string { s, _ := v.(string); return s }
