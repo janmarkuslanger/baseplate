@@ -59,14 +59,14 @@ plugins/* ─▶ public packages only
 | `relations` | ordered links owner row → target document ID (one, many, inverse) |
 | `users`, `sessions` | admin access |
 | plugin tables | via plugin migrations |
-| `DataDir/media` | uploads |
+| `DataDir/media` | uploads; deleted in the admin only while `Entries.TextReferrers` finds no text field with the URL |
 
 - tables follow the code schema; created/extended on start, never dropped
 - kind change of a field with stored data → startup error (column ↔ component ↔ relation storage, other component tables, relation `Ref`, several rows under a single field); checked in the schema-sync transaction
 - migrations (`Store.Migrate`) and data migrations (`Store.RunOnce`, recorded as `data:<name>`) run check, work and record in one transaction each, so processes starting at the same time apply them once and a failed one leaves nothing behind; a data migration gets a store and `DB()` bound to that transaction
 - `RenamedFrom` moves data on start, once per rename (recorded in `schema_migrations` as `rename:<table>.<old>><new>`); renames and table/column creation run in one transaction; table/column names are stable API (`storage.EntryTable` …)
 - save = one transaction (row, components, relations); `entries.Service` runs the slug check (same type, locale, parent and version; drafts always, published rows when publishing; it loads only the rows with that slug via `ListQuery.Slug` and the index `ct_<type>_slug` on (`slug`, `locale`, `version`), so a save does not grow with the number of entries) and the writes in one `Store.Atomic` transaction, which the SQLite adapter begins `IMMEDIATE`, so concurrent saves — also from other processes — are serialized
-- reads = one snapshot: `GetEntry`, `GetEntryBySlug`, `ListEntries` (count and page) and `Referrers` run their statements (rows, components, relations, publication state) in one read-only transaction, which the SQLite adapter begins `DEFERRED`; in WAL mode it neither blocks writers nor waits for them, so a concurrent publish shows up entirely or not at all
+- reads = one snapshot: `GetEntry`, `GetEntryBySlug`, `ListEntries` (count and page), `Referrers` and `TextReferrers` run their statements (rows, components, relations, publication state) in one read-only transaction, which the SQLite adapter begins `DEFERRED`; in WAL mode it neither blocks writers nor waits for them, so a concurrent publish shows up entirely or not at all
 - connections: a file database has one write connection (writes, `Atomic`, migrations, `RunOnce`, `DB()`) and a pool of `query_only` read connections (`SQLStore.WithReader`, one per CPU, at least 4) for the reads above and user/session lookups, so reads in the same process do not queue behind a save; `:memory:` keeps one connection for both
 - versions: unique index `ct_<type>_version` on (`document_id`, `locale`, `version`); saves write the draft, publish copies it with its own component rows to the published row, unpublish deletes the published row; drafts count saves in `revision`, the published row keeps the revision it came from (→ `Entry.Changed`); build, template lists, navigations and forms read published rows only
 - an entry table without `document_id` (v0.3 and older) → startup error

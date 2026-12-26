@@ -112,10 +112,11 @@ const (
 	OnlyUnpublished
 )
 
-// Referrer is a document whose relation field points at another one. Field
-// is the relation field; Nested is true when the field sits inside a
-// component (group, list item or block) of the entry; Block names the block
-// that holds the field, if any.
+// Referrer is a document whose relation field points at another one, or
+// whose text field holds a searched text (TextReferrers). Field is that
+// field; Nested is true when the field sits inside a component (group, list
+// item or block) of the entry; Block names the block that holds the field,
+// if any.
 type Referrer struct {
 	Type   string
 	ID     int64
@@ -204,6 +205,12 @@ type Entries interface {
 	// Referrers lists other documents whose relation fields (as the schema
 	// declares them, in any version) point at the given document.
 	Referrers(ctx context.Context, typ string, id int64) ([]Referrer, error)
+	// TextReferrers lists the documents with text (e.g. a media URL)
+	// anywhere in a text field, nested ones and all versions and locales
+	// included. It matches plain text, not links: it ignores ASCII case,
+	// also finds text inside a longer word, and misses other spellings
+	// (e.g. percent-encoded). An empty text is an error.
+	TextReferrers(ctx context.Context, text string) ([]Referrer, error)
 	// Atomic runs fn in one write transaction on a view of the store bound
 	// to it, committed if fn returns nil. Atomic calls must be serialized
 	// (also across processes sharing the database): what fn reads stays
