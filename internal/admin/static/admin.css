@@ -84,6 +84,7 @@ p { margin: 0; }
 /* --- buttons --- */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 16px; border: 1px solid var(--c-border-strong); border-radius: var(--radius); background: var(--c-surface); color: var(--c-text); font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background .12s, border-color .12s; }
 .btn:hover { background: var(--c-bg); text-decoration: none; }
+.btn:disabled { opacity: .6; cursor: default; }
 .btn:focus-visible, .input:focus-visible, .icon-btn:focus-visible { outline: 2px solid var(--c-link); outline-offset: 1px; }
 .btn--primary { background: var(--c-primary); border-color: var(--c-primary); color: var(--c-on-primary); }
 .btn--primary:hover { background: var(--c-primary-hover); border-color: var(--c-primary-hover); }
